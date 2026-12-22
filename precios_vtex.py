@@ -366,17 +366,23 @@ def buscar_precios_online(
         # Sin `extraer_cantidades` no hay métrica: todos cuentan como elegibles y la regla
         # no se aplica.
         mejor: dict[str, tuple[tuple, float, Oferta, Optional[dict]]] = {}
+        # ✏️ 22/12 (escáner): si el ítem trae el código de barras, el candidato con ese
+        # mismo EAN es el producto exacto: pasa aunque el nombre puntúe bajo el umbral y,
+        # entre elegibles, le gana a cualquier otro. Sin `ean` en el ítem, `mismo` es
+        # False para todos y el orden es el de siempre.
+        ean_pedido = str(item.get("ean") or "").strip()
         for of in r.ofertas:
             if not of.disponible or of.precio <= 0:
                 continue
             s = puntuar(item, of, normalizar, extraer_cantidades)
-            if s < umbral:
+            mismo = bool(ean_pedido) and str(of.ean or "").strip() == ean_pedido
+            if s < umbral and not mismo:
                 continue
             pu = _precio_por_100u(of, extraer_cantidades, normalizar)
             ok = elegible(item, of, pu, extraer_cantidades) if extraer_cantidades else True
             envases = envases_a_comprar(item, of, pu, extraer_cantidades) if extraer_cantidades else None
             costo = of.precio * envases if envases is not None else of.precio
-            clave = (ok, s, -costo)
+            clave = (ok, mismo, s, -costo)
             actual = mejor.get(of.cadena)
             if actual is None or clave > actual[0]:
                 mejor[of.cadena] = (clave, s, of, pu)
