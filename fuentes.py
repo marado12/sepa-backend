@@ -236,10 +236,15 @@ class FuenteVTEX:
         return sorted(self.bases)
 
     # ── HTTP ──────────────────────────────────────────────────────
-    def _pedir(self, cadena: str, query: str) -> list[dict]:
+    def _pedir(self, cadena: str, query: str, filtro: Optional[str] = None) -> list[dict]:
+        """`query` es texto libre (ft=); con `filtro` se pide por filtro exacto (fq=), ej. un EAN."""
         base = self.bases[cadena]
-        url = (f"{base}/api/catalog_system/pub/products/search/"
-               f"?ft={requests.utils.quote(query)}&_from=0&_to={self.pagina - 1}")
+        if filtro:
+            url = (f"{base}/api/catalog_system/pub/products/search/"
+                   f"?fq={requests.utils.quote(filtro)}&_from=0&_to={self.pagina - 1}")
+        else:
+            url = (f"{base}/api/catalog_system/pub/products/search/"
+                   f"?ft={requests.utils.quote(query)}&_from=0&_to={self.pagina - 1}")
 
         ultimo = None
         for intento in range(1, self.max_reintentos + 1):
@@ -360,6 +365,29 @@ class FuenteVTEX:
         log.info("[vtex] '%s': %d ofertas de %d/%d cadenas",
                  query, len(res.ofertas),
                  len(objetivo) - len(res.fallidas), len(objetivo))
+        return res
+
+    def buscar_ean(self, ean: str, cadenas: Optional[list[str]] = None) -> Resultado:
+        """
+        22/12 (escáner): el producto con ese código de barras en cada cadena VTEX.
+        VTEX lo busca por filtro exacto (`fq=alternateIds_Ean:`), no por texto.
+        """
+        objetivo = [c for c in (cadenas or self.cadenas_soportadas()) if c in self.bases]
+        res = Resultado(consultadas=objetivo)
+        with ThreadPoolExecutor(max_workers=max(1, min(len(objetivo), 8))) as pool:
+            futuros = {pool.submit(self._pedir, c, "", f"alternateIds_Ean:{ean}"): c
+                       for c in objetivo}
+            for fut in as_completed(futuros):
+                cadena = futuros[fut]
+                try:
+                    productos = fut.result()
+                except Exception as e:                # noqa: BLE001
+                    res.fallidas[cadena] = f"{type(e).__name__}: {str(e)[:120]}"
+                    continue
+                for p in productos:
+                    of = self._a_oferta(cadena, p)
+                    if of:
+                        res.ofertas.append(of)
         return res
 
 

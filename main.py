@@ -2259,6 +2259,7 @@ class ProductoItem(BaseModel):
     marcas_aceptadas: list[str] = []
     cantidad_texto: str = ""
     cantidad_pack: Optional[int] = None  # para packs: cuántas unidades internas (ej: 12 para "huevos x12")
+    ean: str = ""                        # 22/12: código de barras escaneado; si una cadena lo tiene, gana
 
 class PromoItem(BaseModel):
     nombre: str
@@ -2771,6 +2772,30 @@ def buscar_productos(q: str = "", limite: int = 8):
 # ─────────────────────────────────────────────
 
 _fuente_online = None
+
+
+@app.get("/api/producto-por-ean")
+def producto_por_ean(ean: str = ""):
+    """
+    22/12 (escáner): nombre y marca del producto con ese código de barras, leídos de las
+    tiendas VTEX. El frontend lo usa para completar el alta; el EAN viaja en el ítem y
+    `buscar_precios_online` lo prefiere al comparar.
+    """
+    ean = ean.strip()
+    if not ean.isdigit() or not 8 <= len(ean) <= 14:
+        raise HTTPException(400, "El código tiene que tener entre 8 y 14 números.")
+    res = FuenteVTEX().buscar_ean(ean)
+    ofertas = [o for o in res.ofertas if (o.ean or "").strip() == ean] or res.ofertas
+    if not ofertas:
+        raise HTTPException(404, "No encontré ese código en los supermercados online.")
+    # El nombre que más se repite entre cadenas; a igualdad, el más corto.
+    conteo: dict[str, int] = {}
+    for o in ofertas:
+        conteo[o.producto] = conteo.get(o.producto, 0) + 1
+    nombre = min(conteo, key=lambda n: (-conteo[n], len(n)))
+    marca = next((o.marca for o in ofertas if o.producto == nombre and o.marca), None)
+    return {"ean": ean, "nombre": nombre, "marca": marca,
+            "cadenas": sorted({o.cadena for o in ofertas})}
 
 
 def _get_fuente_online():
