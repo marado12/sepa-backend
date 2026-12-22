@@ -23,7 +23,7 @@ from pydantic import BaseModel
 from outliers import detect_outliers, outlier_summary, load_all_chains, PARQUET_DIR
 
 import sucursales
-from fuentes import FuenteCompuesta, FuenteCoto, FuenteVTEX
+from fuentes import FuenteCompuesta, FuenteCoto, FuenteVTEX, Resultado
 from precios_vtex import _pedido, _pide_contenido, buscar_precios_online, precio_unitario
 import promos_sitio
 
@@ -2712,17 +2712,29 @@ def buscar_productos(q: str = "", limite: int = 8):
     limite = max(1, min(int(limite or 8), 15))
     sepa = _sugerencias_sepa(q, limite)
     if sepa or FUENTE_PRECIOS == "sepa":
-        return {"sugerencias": sepa, "fuente": "sepa"}
-    return {"sugerencias": _sugerencias_online(q, limite), "fuente": "online"}
+        return {"sugerencias": sepa, "fuente": "sepa", "completo": True}
+    sugerencias, completo = _sugerencias_online(q, limite)
+    return {"sugerencias": sugerencias, "fuente": "online", "completo": completo}
 
 
 # 22/12: sugerencias desde las tiendas online. Una búsqueda liviana (una página chica por
 # cadena, timeouts cortos, sin reintentos) y un caché en memoria por texto, porque el
 # frontend pregunta mientras el usuario escribe.
+#
+# 22/12 (segunda vuelta): cada súper se consulta por separado y en paralelo, y la respuesta
+# sale con lo que llegó en SUGERENCIAS_ESPERA_S. Antes se esperaba al más lento (y Coto iba
+# después de VTEX), así que la lista tardaba varios segundos. Los súper que no llegaron a
+# tiempo terminan en segundo plano y completan el caché: la respuesta dice `completo: false`
+# y el frontend vuelve a preguntar una vez.
 SUGERENCIAS_TTL_S = 30 * 60
 SUGERENCIAS_CACHE_MAX = 300
+SUGERENCIAS_ESPERA_S = float(os.environ.get("SUGERENCIAS_ESPERA_S", "1.8"))
 _cache_sugerencias: dict[str, tuple[float, list]] = {}
+_sugerencias_en_curso: dict[str, list] = {}
+import threading as _threading
+_lock_sugerencias = _threading.Lock()
 _fuente_sugerencias = None
+_pool_sugerencias = None
 
 
 def _get_fuente_sugerencias():
@@ -2735,33 +2747,41 @@ def _get_fuente_sugerencias():
     return _fuente_sugerencias
 
 
-def _sugerencias_online(q: str, limite: int = 8) -> list[dict]:
-    """
-    Productos que las tiendas online devuelven para `q`, agrupados por nombre.
+def _get_pool_sugerencias():
+    global _pool_sugerencias
+    if _pool_sugerencias is None:
+        from concurrent.futures import ThreadPoolExecutor
+        _pool_sugerencias = ThreadPoolExecutor(max_workers=16, thread_name_prefix="sugerencias")
+    return _pool_sugerencias
 
-    Cada sugerencia: {nombre, variantes (cuántos súper lo tienen), marca, ean,
-    precio_desde, cadena_mas_barata, cadenas, unidad_medida}. Primero los que tienen
-    todas las palabras escritas en el nombre; después los que están en más súper; a
-    igualdad, el más barato. Nunca levanta: sin datos devuelve [].
-    """
-    q_norm = normalizar(q)
-    toks = [t for t in q_norm.split() if len(t) > 1 and t not in _STOPWORDS]
-    if len(q_norm) < 3 or not toks:
-        return []
 
-    ahora = time.monotonic()
-    guardado = _cache_sugerencias.get(q_norm)
-    if guardado and ahora - guardado[0] < SUGERENCIAS_TTL_S:
-        return guardado[1][:limite]
+def _tareas_sugerencias(fuente) -> list[tuple]:
+    """(fuente, cadenas) por súper: una FuenteCompuesta se abre en una tarea por cadena."""
+    subfuentes = getattr(fuente, "fuentes", None)
+    if not subfuentes:
+        return [(fuente, None)]
+    tareas = []
+    for f in subfuentes:
+        try:
+            cadenas = list(f.cadenas_soportadas())
+        except Exception:                             # noqa: BLE001
+            cadenas = []
+        tareas += [(f, [c]) for c in cadenas] or [(f, None)]
+    return tareas
 
+
+def _buscar_una(fuente, q: str, cadenas):
     try:
-        res = _get_fuente_sugerencias().buscar(q)
+        return fuente.buscar(q, cadenas)
     except Exception as e:                            # noqa: BLE001 — sugerir nunca rompe el alta
-        log.warning(f"sugerencias online error: {e}")
-        return []
+        log.warning(f"sugerencias online error ({getattr(fuente, 'nombre', '?')}): {e}")
+        return Resultado(consultadas=list(cadenas or []),
+                         fallidas={c: str(e)[:120] for c in (cadenas or ["?"])})
 
+
+def _agrupar_sugerencias(ofertas, toks: list[str]) -> list[dict]:
     grupos: dict[str, dict] = {}
-    for o in res.ofertas:
+    for o in ofertas:
         if not o.producto or not o.precio or o.precio <= 0 or not o.disponible:
             continue
         clave = normalizar(o.producto)
@@ -2769,34 +2789,93 @@ def _sugerencias_online(q: str, limite: int = 8) -> list[dict]:
         if g is None:
             g = grupos[clave] = {"nombre": o.producto.strip(), "marca": o.marca or None,
                                  "ean": o.ean or None, "precio_desde": float(o.precio),
-                                 "cadena_mas_barata": o.cadena, "cadenas": set(),
-                                 "unidad_medida": o.unidad_medida or None}
-        g["cadenas"].add(o.cadena)
+                                 "cadena_mas_barata": o.cadena, "precios": {},
+                                 "unidad_medida": o.unidad_medida or None,
+                                 "imagen": getattr(o, "imagen", None)}
+        previo = g["precios"].get(o.cadena)
+        if previo is None or float(o.precio) < previo:
+            g["precios"][o.cadena] = float(o.precio)
         if float(o.precio) < g["precio_desde"]:
             g.update(precio_desde=float(o.precio), cadena_mas_barata=o.cadena,
                      unidad_medida=o.unidad_medida or None)
-        if not g["marca"] and o.marca:
-            g["marca"] = o.marca
-        if not g["ean"] and o.ean:
-            g["ean"] = o.ean
+        for campo, valor in (("marca", o.marca), ("ean", o.ean), ("imagen", getattr(o, "imagen", None))):
+            if not g[campo] and valor:
+                g[campo] = valor
 
     def _todas_las_palabras(clave: str) -> bool:
         return all(t in clave for t in toks)
 
     orden = sorted(grupos.items(), key=lambda kv: (
-        not _todas_las_palabras(kv[0]), -len(kv[1]["cadenas"]), kv[1]["precio_desde"]))
+        not _todas_las_palabras(kv[0]), -len(kv[1]["precios"]), kv[1]["precio_desde"]))
     sugerencias = []
     for _, g in orden[:15]:
-        cadenas = sorted(g.pop("cadenas"))
+        precios = dict(sorted(g.pop("precios").items(), key=lambda kv: kv[1]))
         sugerencias.append({**g, "precio_desde": round(g["precio_desde"], 2),
-                            "cadenas": cadenas, "variantes": len(cadenas)})
+                            "precios": {c: round(p, 2) for c, p in precios.items()},
+                            "cadenas": sorted(precios), "variantes": len(precios)})
+    return sugerencias
 
+
+def _guardar_sugerencias(q_norm: str, sugerencias: list, resultados: list) -> None:
     # Un vacío por red caída no se guarda: el próximo intento puede andar.
-    if sugerencias or not res.fallidas:
-        if len(_cache_sugerencias) >= SUGERENCIAS_CACHE_MAX:
-            _cache_sugerencias.pop(next(iter(_cache_sugerencias)))
-        _cache_sugerencias[q_norm] = (ahora, sugerencias)
-    return sugerencias[:limite]
+    if not sugerencias and any(r.fallidas for r in resultados):
+        return
+    if len(_cache_sugerencias) >= SUGERENCIAS_CACHE_MAX and q_norm not in _cache_sugerencias:
+        _cache_sugerencias.pop(next(iter(_cache_sugerencias)))
+    _cache_sugerencias[q_norm] = (time.monotonic(), sugerencias)
+
+
+def _sugerencias_online(q: str, limite: int = 8) -> tuple[list[dict], bool]:
+    """
+    Productos que las tiendas online devuelven para `q`, agrupados por nombre.
+
+    Devuelve (sugerencias, completo). Cada sugerencia: {nombre, variantes (cuántos súper lo
+    tienen), marca, ean, imagen, precio_desde, cadena_mas_barata, precios (súper -> precio,
+    del más barato al más caro), cadenas, unidad_medida}. Primero los que tienen todas las
+    palabras escritas en el nombre; después los que están en más súper; a igualdad, el más
+    barato. `completo` es False si algún súper no contestó a tiempo y sigue buscando en
+    segundo plano. Nunca levanta: sin datos devuelve ([], True).
+    """
+    from concurrent.futures import wait as _esperar
+
+    q_norm = normalizar(q)
+    toks = [t for t in q_norm.split() if len(t) > 1 and t not in _STOPWORDS]
+    if len(q_norm) < 3 or not toks:
+        return [], True
+
+    guardado = _cache_sugerencias.get(q_norm)
+    if guardado and time.monotonic() - guardado[0] < SUGERENCIAS_TTL_S:
+        return guardado[1][:limite], True
+
+    with _lock_sugerencias:
+        futuros = _sugerencias_en_curso.get(q_norm)
+        nuevo = futuros is None
+        if nuevo:
+            pool = _get_pool_sugerencias()
+            futuros = [pool.submit(_buscar_una, f, q, cadenas)
+                       for f, cadenas in _tareas_sugerencias(_get_fuente_sugerencias())]
+            _sugerencias_en_curso[q_norm] = futuros
+    if nuevo:
+        for f in futuros:
+            f.add_done_callback(lambda _f, fs=futuros: _cerrar_sugerencias(q_norm, fs, toks))
+
+    listos, pendientes = _esperar(futuros, timeout=SUGERENCIAS_ESPERA_S)
+    if not pendientes:
+        _cerrar_sugerencias(q_norm, futuros, toks)
+    resultados = [f.result() for f in listos]
+    sugerencias = _agrupar_sugerencias([o for r in resultados for o in r.ofertas], toks)
+    return sugerencias[:limite], not pendientes
+
+
+def _cerrar_sugerencias(q_norm: str, futuros: list, toks: list[str]) -> None:
+    """Cuando terminaron todos los súper de una búsqueda: guarda el resultado entero en el caché."""
+    with _lock_sugerencias:
+        if not all(f.done() for f in futuros) or _sugerencias_en_curso.get(q_norm) is not futuros:
+            return
+        _sugerencias_en_curso.pop(q_norm, None)
+        resultados = [f.result() for f in futuros]
+        _guardar_sugerencias(
+            q_norm, _agrupar_sugerencias([o for r in resultados for o in r.ofertas], toks), resultados)
 
 
 def _sugerencias_sepa(q: str, limite: int = 8) -> list[dict]:
