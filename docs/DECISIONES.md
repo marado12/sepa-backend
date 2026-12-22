@@ -31,8 +31,10 @@ Sirve para retomar el proyecto sin tener que reconstruir las conversaciones.
 | 15 | back #10 · front #16 | Hora argentina fija (UTC-3), feriados en que cierran (1/1, 1/5, 25/12), tope y día de las promos del sitio, Carrefour sin frescos, aviso de promos vencidas. |
 | 16 | back #11 · front #17 | "Cualquier día": la app elige el día con más descuento para tu lista y compara ese día. Se sacó el "hasta X%" debajo de cada día. Varias tarjetas del mismo tipo por banco (ej. Visa y Mastercard de crédito). |
 | 17 | front #18 · back #12 | Bancos y billeteras con su miniatura oficial: el ícono del sitio de cada uno, pedido por dominio al servicio de íconos de Google. ICBC, Credicoop y Personal Pay no publican ícono y siguen con siglas. Súper sin cambios (siglas). |
-| 18 | back y front `claude/mejor-dia-todos-los-super` (sin PR) | "Mejor día" mira todos los súper: cada día, la compra más barata posible en un súper o repartida en dos, cada parte con la mejor promo del usuario. El chip "Mejor día" va primero en "¿Cuándo vas a ir?" y el bloque sube al tope de resultados. |
-| 19 | front #20 · back #16 | Se sacó el campo Marca del alta. La marca sale solo del producto elegido (sugerencia o escáner); lo escrito a mano o "Cualquier…" se compara de cualquier marca. |
+| 18 | back #13 | Registro: revisión de seguridad, clonado y monetización (sección 4). |
+| 19 | back #14 · front #19 | "Mejor día" mira todos los súper: cada día, la compra más barata posible en un súper o repartida en dos, cada parte con la mejor promo del usuario. El chip "Mejor día" va primero en "¿Cuándo vas a ir?" y el bloque sube al tope de resultados. |
+| 20 | front #20 · back #16 | Se sacó el campo Marca del alta. La marca sale solo del producto elegido (sugerencia o escáner); lo escrito a mano o "Cualquier…" se compara de cualquier marca. |
+| 21 | back #15 | Topes a las rutas abiertas: lista de hasta 50 productos, radio de 0,5 a 20 km, 20 comparaciones por minuto por IP (300 entre todos), límites para sugerencias y escáner, caché de 10 minutos por búsqueda en las tiendas, CORS solo para la app, sus vistas previas y localhost (`limites.py`). |
 
 ## 2. Decisiones (y por qué)
 
@@ -105,8 +107,8 @@ Solo análisis, sin cambios de código. Revisado sobre `main` (back 2fd21cf, fro
 
 **Seguridad (visto en el código)**
 - Sin claves en los repos ni en el bundle del front: solo está la URL de la API. `ADMIN_TOKEN` se compara con `secrets.compare_digest`.
-- **Riesgo principal:** `/api/comparar` está abierto y sin topes: la canasta no tiene límite de productos, `radio_km` no tiene máximo, no hay límite de pedidos por IP y las búsquedas online no se guardan en caché. Cada producto consulta 6 a 8 tiendas. Alguien puede tumbar Render free o hacer que las cadenas bloqueen la IP de Render para todos. `/api/buscar-productos` (16 hilos) y `/api/producto-por-ean` también están abiertos. Arreglo sugerido antes de compartir la app: tope de productos y de radio, límite por IP y caché corto por búsqueda.
-- CORS acepta cualquier origen (`allow_origins=["*"]`): otro sitio puede usar la API desde el navegador de sus visitantes. Restringir al dominio propio es barato (no frena scripts de servidor).
+- **Riesgo principal:** `/api/comparar` está abierto y sin topes: la canasta no tiene límite de productos, `radio_km` no tiene máximo, no hay límite de pedidos por IP y las búsquedas online no se guardan en caché. Cada producto consulta 6 a 8 tiendas. Alguien puede tumbar Render free o hacer que las cadenas bloqueen la IP de Render para todos. `/api/buscar-productos` (16 hilos) y `/api/producto-por-ean` también están abiertos. Arreglo sugerido antes de compartir la app: tope de productos y de radio, límite por IP y caché corto por búsqueda. **Hecho el 22/12** (fila 21 de la tabla); el límite por IP se puede esquivar inventando el header X-Forwarded-For, por eso hay además un límite global.
+- CORS acepta cualquier origen (`allow_origins=["*"]`): otro sitio puede usar la API desde el navegador de sus visitantes. Restringir al dominio propio es barato (no frena scripts de servidor). **Hecho el 22/12**: si el dominio cambia, sumarlo en la variable `CORS_ORIGENES` de Render o en `main.py`.
 - Rutas de diagnóstico y `/outliers` abiertas: riesgo bajo (lista fija de destinos, sin SSRF).
 - Los logos de bancos se piden al servicio de íconos de Google desde el navegador del usuario: Google ve la IP y los dominios pedidos.
 
