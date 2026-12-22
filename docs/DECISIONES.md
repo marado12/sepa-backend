@@ -39,6 +39,7 @@ Sirve para retomar el proyecto sin tener que reconstruir las conversaciones.
 | 23 | front #22 | Súper con su logo oficial: el ícono del sitio de cada cadena (las 7 lo publican), igual que los bancos. Si no carga, siglas. |
 | 24 | back (rama `claude/promos-archivo-enero`) | Promos manuales fuera del código: `data/promos.json`, que el backend lee al arrancar (`promos_archivo.py`). Mismo comportamiento que antes. Enero relevado el 22/12: solo la de Coto con MODO está confirmada; las otras de MODO quedan cargadas sin confirmar. |
 | 25 | front (rama `claude/metricas-uso`) | Métricas de uso con PostHog (ya estaba instalado y mandaba 3 eventos de comparación). Ahora todo en `src/metricas.js`: sin cookies, sin autocaptura ni grabación, sin identificar a nadie. Eventos nuevos: búsquedas (qué se escribe y si aparece algo), escaneos, lista guardada, bancos elegidos, compartir y pantallas abiertas. Se ven en eu.posthog.com. |
+| 26 | front (rama `claude/politica-privacidad`) | Política de privacidad corta en la app (`PrivacidadScreen.jsx`), con link al pie del inicio y link directo `/#privacidad`. Falta poner el mail de contacto (`MAIL_CONTACTO`). |
 
 ## 2. Decisiones (y por qué)
 
@@ -130,6 +131,13 @@ Solo análisis, sin cambios de código. Revisado sobre `main` (back 2fd21cf, fro
 - Rutas de diagnóstico y `/outliers` abiertas: riesgo bajo (lista fija de destinos, sin SSRF).
 - Los logos de bancos se piden al servicio de íconos de Google desde el navegador del usuario: Google ve la IP y los dominios pedidos.
 
+**Qué datos toca la app (revisado el 22/12 para la política de privacidad)**
+- Ubicación: el navegador la da al comparar y va en el cuerpo de `/api/comparar`. El backend solo la anota en el log en el camino SEPA (`_buscar_precios`), que hoy no se usa en Render.
+- Lista, historial (últimas 5) y bancos: `localStorage` del navegador. Viajan al backend al comparar; el backend no los guarda.
+- Escáner: la cámara se lee en el navegador (`@zxing/browser`); al backend va solo el número (`/api/producto-por-ean`).
+- El log de acceso de uvicorn en Render guarda la IP real y la URL de cada pedido, o sea lo escrito en el buscador y los códigos escaneados (visto en los logs de Render). Si se quiere evitar, se puede apagar con `--no-access-log` en el comando de arranque (no hecho).
+- PostHog: ver fila 25. Logos: Google ve la IP. Compartir: la lista va en el hash del link.
+
 **Clonado**
 - Los dos repos son **públicos**: se copian en minutos, promos incluidas, y un clon podría usar este backend.
 - Lo que protege de verdad: promos curadas al día, marca y velocidad de mejora. Pasar los repos a privados es decisión de Santiago (no se tocó).
@@ -138,7 +146,7 @@ Solo análisis, sin cambios de código. Revisado sobre `main` (back 2fd21cf, fro
 - ~~No hay métricas de uso~~. *Corrección:* PostHog ya estaba en el front y medía las comparaciones; el 22/12 se sumaron búsquedas, escaneos y más (fila 25).
 - El precio online de cada cadena puede no ser el de la góndola de la sucursal cercana (inferido, sin verificar).
 - Depende de consultar los sitios de las cadenas: pueden cortarlo o sus condiciones pueden no permitirlo.
-- Usa ubicación: para publicarla hace falta una política de privacidad.
+- ~~Usa ubicación: para publicarla hace falta una política de privacidad.~~ Hecha el 22/12 (fila 26).
 - Dominio `vercel.app` y dos nombres (Supercomparador / superahorro).
 
 **Monetización**
