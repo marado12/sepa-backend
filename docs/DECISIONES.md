@@ -32,7 +32,8 @@ Sirve para retomar el proyecto sin tener que reconstruir las conversaciones.
 | 16 | back #11 · front #17 | "Cualquier día": la app elige el día con más descuento para tu lista y compara ese día. Se sacó el "hasta X%" debajo de cada día. Varias tarjetas del mismo tipo por banco (ej. Visa y Mastercard de crédito). |
 | 17 | front #18 · back #12 | Bancos y billeteras con su miniatura oficial: el ícono del sitio de cada uno, pedido por dominio al servicio de íconos de Google. ICBC, Credicoop y Personal Pay no publican ícono y siguen con siglas. Súper sin cambios (siglas). |
 | 18 | back #13 | Registro: revisión de seguridad, clonado y monetización (sección 4). |
-| 19 | rama `claude/topes-api` (back) | Topes a las rutas abiertas: lista de hasta 50 productos, radio de 0,5 a 20 km, 20 comparaciones por minuto por IP (300 entre todos), límites para sugerencias y escáner, caché de 10 minutos por búsqueda en las tiendas, CORS solo para la app, sus vistas previas y localhost (`limites.py`). |
+| 19 | back #14 · front rama `claude/mejor-dia-todos-los-super` | "Mejor día" mira todos los súper: cada día, la compra más barata posible en un súper o repartida en dos, cada parte con la mejor promo del usuario. El chip "Mejor día" va primero en "¿Cuándo vas a ir?" y el bloque sube al tope de resultados. |
+| 20 | back #15 | Topes a las rutas abiertas: lista de hasta 50 productos, radio de 0,5 a 20 km, 20 comparaciones por minuto por IP (300 entre todos), límites para sugerencias y escáner, caché de 10 minutos por búsqueda en las tiendas, CORS solo para la app, sus vistas previas y localhost (`limites.py`). |
 
 ## 2. Decisiones (y por qué)
 
@@ -51,6 +52,7 @@ Sirve para retomar el proyecto sin tener que reconstruir las conversaciones.
 - 1/1, 1/5 y 25/12 son días cerrados: no se ofrecen y el mejor día los saltea.
 - El mejor día usa los precios de hoy; lo que cambia de un día a otro son las promos.
 - Solo compite un súper que tenga **todos** los productos de la lista (si no, gana el que tiene menos).
+- Mejor día (22/12, 5ta vuelta): por día se busca la compra más barata mirando **todos** los súper cercanos, en uno solo o repartida en **hasta 2**. Repartir solo gana si ahorra **$1.000 o más** contra el mejor súper único de ese día (por menos no vale el segundo viaje). Cada parte usa la mejor promo del usuario en ese súper, con su compra mínima y su tope. Límite conocido: si el tope de una promo es por banco y por mes, dos súper con el mismo banco el mismo día podrían pasarse del tope; no se modela.
 
 **Producto y pantalla**
 - Sin cuenta de usuario: lista y bancos se guardan en el navegador (localStorage).
@@ -82,6 +84,13 @@ Sirve para retomar el proyecto sin tener que reconstruir las conversaciones.
 - Catálogo de nombres local para sugerencias instantáneas, si siguen lentas.
 - Promo Banco Patagonia plan sueldo: no se calcula.
 
+**Cadenas y bancos (22/12)**
+- En Junín el catálogo de sucursales solo tiene Día, Vea y Chango Más cerca.
+- **La Anónima** no está: su tienda online no es VTEX (plataforma propia), así que necesita una fuente de precios nueva y sus sucursales con coordenadas. Pendiente de OK.
+- **Jumbo y Disco** tienen precios, pero no están en `data/sucursales.csv`, así que nunca se consultan (`INCLUIR_CADENAS_SIN_GEO=0`).
+- Bancos para sumar: Banco Hipotecario y Comafi (ya adheridos a MODO: sumarlos al catálogo les da esas promos), Tarjeta Cencosud (promos en Vea), Brubank.
+- Logos: ICBC, Credicoop y Personal Pay no dan ícono ni en Google ni en DuckDuckGo. Alternativa: guardar en el front el ícono de su app (3 archivos chicos).
+
 **Deuda técnica**
 - `main.py` tiene ~4.000 líneas: partirlo en módulos (promos, comparar, sugerencias).
 - Precios manuales en `/tmp`: se borran cuando Render reinicia.
@@ -96,7 +105,7 @@ Solo análisis, sin cambios de código. Revisado sobre `main` (back 2fd21cf, fro
 
 **Seguridad (visto en el código)**
 - Sin claves en los repos ni en el bundle del front: solo está la URL de la API. `ADMIN_TOKEN` se compara con `secrets.compare_digest`.
-- **Riesgo principal:** `/api/comparar` está abierto y sin topes: la canasta no tiene límite de productos, `radio_km` no tiene máximo, no hay límite de pedidos por IP y las búsquedas online no se guardan en caché. Cada producto consulta 6 a 8 tiendas. Alguien puede tumbar Render free o hacer que las cadenas bloqueen la IP de Render para todos. `/api/buscar-productos` (16 hilos) y `/api/producto-por-ean` también están abiertos. Arreglo sugerido antes de compartir la app: tope de productos y de radio, límite por IP y caché corto por búsqueda. **Hecho el 22/12** (fila 19 de la tabla); el límite por IP se puede esquivar inventando el header X-Forwarded-For, por eso hay además un límite global.
+- **Riesgo principal:** `/api/comparar` está abierto y sin topes: la canasta no tiene límite de productos, `radio_km` no tiene máximo, no hay límite de pedidos por IP y las búsquedas online no se guardan en caché. Cada producto consulta 6 a 8 tiendas. Alguien puede tumbar Render free o hacer que las cadenas bloqueen la IP de Render para todos. `/api/buscar-productos` (16 hilos) y `/api/producto-por-ean` también están abiertos. Arreglo sugerido antes de compartir la app: tope de productos y de radio, límite por IP y caché corto por búsqueda. **Hecho el 22/12** (fila 20 de la tabla); el límite por IP se puede esquivar inventando el header X-Forwarded-For, por eso hay además un límite global.
 - CORS acepta cualquier origen (`allow_origins=["*"]`): otro sitio puede usar la API desde el navegador de sus visitantes. Restringir al dominio propio es barato (no frena scripts de servidor). **Hecho el 22/12**: si el dominio cambia, sumarlo en la variable `CORS_ORIGENES` de Render o en `main.py`.
 - Rutas de diagnóstico y `/outliers` abiertas: riesgo bajo (lista fija de destinos, sin SSRF).
 - Los logos de bancos se piden al servicio de íconos de Google desde el navegador del usuario: Google ve la IP y los dominios pedidos.

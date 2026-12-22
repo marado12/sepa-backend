@@ -75,10 +75,78 @@ def test_un_super_incompleto_no_gana():
               "cadenas_aplica": ["Vea"], "dias_semana": [], "vigente_hasta": "2026-12-31"}]
     opt = main._canasta_optima(canasta, precios)
     r = main._mejor_dia_semana(canasta, precios, promo, None, opt, desde=MARTES)
-    # A Vea le falta B: aunque con el 50% sea "más barato", no compite.
+    # A Vea le falta B: aunque con el 50% sea "más barato", no compite solo.
     # ✏️ 22/12 (3ra vuelta): el viernes 25/12 es Navidad, cerrado, sin cadena.
+    # ✏️ 22/12 (5ta vuelta): repartida (A en Vea, B en Día) da 1050 contra 2000, pero
+    # ahorra 950, menos que AHORRO_MIN_DIVIDIR: sigue ganando un súper solo.
     assert r and all(f["cadena"] in ("Día", "Coto") for f in r["dias"] if not f.get("cerrado")), r
+    assert all(f["un_super"]["cadena"] == "Día" for f in r["dias"] if f["cadena"]), r
 
+
+
+# ── 22/12 (5ta vuelta): la compra más barata mirando todos los súper ──
+def _escenario_reparto():
+    # A es barata en Vea y B en Coto; nadie tiene las dos baratas.
+    canasta = [{"nombre": "A", "cantidad": 1, "unidad": "unidad"},
+               {"nombre": "B", "cantidad": 1, "unidad": "unidad"}]
+    e = lambda p: {"precio_min": p, "precio_por_100u": None}
+    precios = {("Vea", "A"): e(5000.0), ("Vea", "B"): e(9000.0),
+               ("Coto", "A"): e(9000.0), ("Coto", "B"): e(5000.0)}
+    return canasta, precios
+
+
+def test_repartir_gana_si_ahorra_lo_suficiente():
+    # Promo chica en Día que no tiene nada: hace falta alguna promo para que haya mejor día.
+    promo = [{"nombre": "Día 10%", "banco": "X", "descuento_pct": 10, "tope_reintegro": 0,
+              "cadenas_aplica": ["Día"], "dias_semana": [], "vigente_hasta": "2026-12-31"}]
+    canasta, precios = _escenario_reparto()
+    opt = main._canasta_optima(canasta, precios)
+    r = main._mejor_dia_semana(canasta, precios, promo, None, opt, desde=MARTES)
+    hoy = r["dias"][0]
+    # Un súper solo: 14.000. Repartida: 10.000, ahorra 4.000.
+    assert hoy["cadenas"] == ["Coto", "Vea"] and hoy["total_final"] == 10000.0, hoy
+    assert hoy["un_super"]["total_final"] == 14000.0, hoy
+    assert {p["cadena"]: p["productos"] for p in hoy["partes"]} == {"Vea": ["A"], "Coto": ["B"]}, hoy
+
+
+def test_la_promo_puede_juntar_todo_en_un_super():
+    # Jueves 50% en Vea: todo en Vea da 7.000, menos que repartir (10.000 o 7.500).
+    promo = [{"nombre": "Vea jueves 50%", "banco": "X", "descuento_pct": 50, "tope_reintegro": 0,
+              "cadenas_aplica": ["Vea"], "dias_semana": [3], "vigente_hasta": "2026-12-31"}]
+    canasta, precios = _escenario_reparto()
+    opt = main._canasta_optima(canasta, precios)
+    r = main._mejor_dia_semana(canasta, precios, promo, None, opt, desde=MARTES)
+    m = r["mejor"]
+    assert (m["dia"], m["cadena"], m["total_final"]) == (3, "Vea", 7000.0), m
+    assert r["ahorro_vs_hoy"] == 3000.0, r
+
+
+def test_la_compra_minima_cuenta_al_repartir():
+    # 30% en Coto desde $12.000: solo B en Coto (5.000) no llega; todo en Coto
+    # (14.000) sí y da 9.800, menos que repartir sin promo (10.000).
+    promo = [{"nombre": "Coto 30%", "banco": "X", "descuento_pct": 30, "tope_reintegro": 0,
+              "compra_minima": 12000, "cadenas_aplica": ["Coto"], "dias_semana": [],
+              "vigente_hasta": "2026-12-31"}]
+    canasta, precios = _escenario_reparto()
+    opt = main._canasta_optima(canasta, precios)
+    r = main._mejor_dia_semana(canasta, precios, promo, None, opt, desde=MARTES)
+    hoy = r["dias"][0]
+    assert hoy["cadena"] == "Coto" and hoy["total_final"] == 9800.0, hoy
+
+
+def test_un_producto_que_un_solo_super_no_tiene():
+    # Ningún súper tiene las dos: antes no había mejor día; ahora se reparte.
+    canasta = [{"nombre": "A", "cantidad": 1, "unidad": "unidad"},
+               {"nombre": "B", "cantidad": 1, "unidad": "unidad"}]
+    e = lambda p: {"precio_min": p, "precio_por_100u": None}
+    precios = {("Vea", "A"): e(1000.0), ("Coto", "B"): e(1000.0)}
+    promo = [{"nombre": "Coto 10%", "banco": "X", "descuento_pct": 10, "tope_reintegro": 0,
+              "cadenas_aplica": ["Coto"], "dias_semana": [], "vigente_hasta": "2026-12-31"}]
+    opt = main._canasta_optima(canasta, precios)
+    r = main._mejor_dia_semana(canasta, precios, promo, None, opt, desde=MARTES)
+    hoy = r["dias"][0]
+    assert hoy["cadenas"] == ["Coto", "Vea"] and hoy["total_final"] == 1900.0, hoy
+    assert hoy["un_super"] is None, hoy
 
 
 # ── 22/12 (4ta vuelta): "voy cualquier día" ─────────────────────

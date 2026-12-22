@@ -7,6 +7,7 @@ import gc
 import io, os, re, math, time, zipfile, logging, json
 import secrets
 from datetime import datetime, timedelta, timezone
+from itertools import combinations
 from typing import Optional
 from contextlib import asynccontextmanager
 
@@ -1952,7 +1953,8 @@ def _en_el_total(entry: dict | None) -> dict | None:
     return entry
 
 
-def _analizar(canasta, precios, promos, dia, promos_sitio_por_cadena=None, dia_hoy=None):
+def _analizar(canasta, precios, promos, dia, promos_sitio_por_cadena=None, dia_hoy=None,
+              cadenas=None):
     """
     Calcula totales y mejor promo por cadena.
 
@@ -1975,9 +1977,12 @@ def _analizar(canasta, precios, promos, dia, promos_sitio_por_cadena=None, dia_h
 
     Las promos con cuotas_sin_interes > 0 no generan reintegro directo pero
     se reportan como 'mejor_promo' si no hay descuento en pesos mayor.
+
+    `cadenas` (22/12, 5ta vuelta): limitar el cálculo a esas cadenas. Lo usa el mejor
+    día para calcular una parte de la compra en un súper sin recorrer las demás.
     """
     resultado = {}
-    for cadena in CADENAS_KEYWORDS:
+    for cadena in (cadenas if cadenas is not None else CADENAS_KEYWORDS):
         total, n = 0.0, 0
         detalle = []
         for prod in canasta:
@@ -2133,31 +2138,149 @@ def _comparar_con_un_solo_super(optimo: dict, resultado: dict) -> dict | None:
     }
 
 
+# 22/12 (5ta vuelta): el mejor día mira la compra más barata posible ese día, en un
+# súper o repartida en hasta MAX_SUPER_POR_DIA, cada parte con la mejor promo del
+# usuario en ese súper. Repartir solo gana si ahorra al menos AHORRO_MIN_DIVIDIR frente
+# al mejor súper único de ese día: por menos no vale un segundo viaje.
+MAX_SUPER_POR_DIA = 2
+AHORRO_MIN_DIVIDIR = 1000.0
+
+
+def _mejor_compra_del_dia(canasta, precios, promos, dia, promos_sitio_usables, dia_hoy,
+                          max_super: int = MAX_SUPER_POR_DIA) -> dict | None:
+    """
+    La compra más barata posible un día dado, mirando todos los súper (22/12, 5ta vuelta).
+
+    `canasta` son los productos que alguna cadena tiene (los `ok` del óptimo). Prueba
+    cada súper solo y cada grupo de hasta `max_super` súper. Dentro de un grupo, cada
+    producto arranca en el súper donde sale más barato y después se mueve de a uno si
+    eso baja el total con promos: así entran la compra mínima y el tope de cada promo,
+    que no son lineales. Es una búsqueda local, no exhaustiva; con listas chicas y pocos
+    súper cerca alcanza.
+
+    Devuelve el plan con `total_final`, las `partes` (un súper cada una, con sus
+    productos y su promo) y `un_super`, el mejor súper único del día (None si ninguno
+    tiene todo). None si ningún plan cubre todos los productos.
+    """
+    por_nombre = {p["nombre"]: p for p in canasta}
+    nombres = list(por_nombre)
+    if not nombres:
+        return None
+
+    def tiene(c, n):
+        return _en_el_total(precios.get((c, n))) is not None
+
+    def subtotal(c, n):
+        e = _en_el_total(precios.get((c, n)))
+        return e["precio_min"] * _envases(por_nombre[n], e)
+
+    memo = {}
+
+    def parte(c, grupo_nombres):
+        clave = (c, frozenset(grupo_nombres))
+        if clave not in memo:
+            sub = [por_nombre[n] for n in nombres if n in grupo_nombres]
+            d = _analizar(sub, precios, promos, dia, promos_sitio_usables,
+                          dia_hoy=dia_hoy, cadenas=[c]).get(c)
+            memo[clave] = d if d and d["n_encontrados"] == len(sub) else None
+        return memo[clave]
+
+    def evaluar(asign):
+        por_cadena = {}
+        for n, c in asign.items():
+            por_cadena.setdefault(c, []).append(n)
+        total, partes = 0.0, []
+        for c in sorted(por_cadena):
+            d = parte(c, por_cadena[c])
+            if d is None:
+                return None
+            total += d["total_final"]
+            partes.append({"cadena": c, "productos": por_cadena[c],
+                           "total_base": d["total_base"], "reintegro": d["reintegro"],
+                           "total_final": d["total_final"], "mejor_promo": d["mejor_promo"]})
+        return round(total, 2), partes
+
+    cadenas = [c for c in CADENAS_KEYWORDS if any(tiene(c, n) for n in nombres)]
+    un_super, mejor = None, None
+    for k in range(1, max_super + 1):
+        for grupo in combinations(cadenas, k):
+            disp = {n: [c for c in grupo if tiene(c, n)] for n in nombres}
+            if any(not v for v in disp.values()):
+                continue
+            # Dos arranques: el más barato por producto, y "todo lo que se pueda en
+            # el primero del grupo" (ayuda a llegar a una compra mínima).
+            arranques = [{n: min(disp[n], key=lambda c: (subtotal(c, n), c)) for n in nombres}]
+            if k > 1:
+                arranques.append({n: (grupo[0] if grupo[0] in disp[n] else disp[n][0])
+                                  for n in nombres})
+            for asign in arranques:
+                r = evaluar(asign)
+                if r is None:
+                    continue
+                for _ in range(3):
+                    mejoro = False
+                    for n in nombres:
+                        for c in disp[n]:
+                            if c == asign[n]:
+                                continue
+                            prueba = {**asign, n: c}
+                            rp = evaluar(prueba)
+                            if rp and rp[0] < r[0] - 0.005:
+                                asign, r, mejoro = prueba, rp, True
+                    if not mejoro:
+                        break
+                total, partes = r
+                if len(partes) != k:
+                    continue    # quedó en menos súper: ese grupo ya se contó
+                plan = {"total_final": total, "partes": partes,
+                        "total_base": round(sum(p["total_base"] for p in partes), 2),
+                        "reintegro": round(sum(p["reintegro"] for p in partes), 2)}
+                if k == 1:
+                    if un_super is None or (total, partes[0]["cadena"]) < (
+                            un_super["total_final"], un_super["partes"][0]["cadena"]):
+                        un_super = plan
+                elif mejor is None or total < mejor["total_final"]:
+                    mejor = plan
+
+    if un_super and (mejor is None or
+                     un_super["total_final"] - mejor["total_final"] < AHORRO_MIN_DIVIDIR):
+        mejor = un_super
+    if mejor is None:
+        return None
+    mejor = dict(mejor)
+    mejor["un_super"] = ({"cadena": un_super["partes"][0]["cadena"],
+                          "total_final": un_super["total_final"]} if un_super else None)
+    return mejor
+
+
 def _mejor_dia_semana(canasta, precios, promos, promos_sitio_usables, optimo,
                       desde: datetime | None = None) -> dict | None:
     """
     ¿Qué día de la semana conviene ir? (22/12, "buscar el mejor día")
 
-    Recorre los próximos 7 días y, para cada uno, busca el súper con TODOS los
-    productos del óptimo que da el menor `total_final` con las promos del usuario
-    ese día. Usa los precios de esta misma consulta: los precios online son los de
-    hoy, lo único que cambia de un día a otro son las promos.
+    Recorre los próximos 7 días y, para cada uno, busca la compra más barata posible
+    con las promos del usuario ese día, mirando todos los súper: en uno solo o
+    repartida (ver `_mejor_compra_del_dia`). Usa los precios de esta misma consulta:
+    los precios online son los de hoy, lo único que cambia de un día a otro son las promos.
 
     Cada día filtra las promos por su propia fecha: una promo que vence el 31/12 no
     cuenta para el jueves 1/1.
 
-    Mismo criterio de comparación que `_comparar_con_un_solo_super`: solo compite un
-    súper con la cobertura completa del óptimo, así un súper al que le faltan
-    productos no gana por tener menos.
+    Un plan tiene que cubrir todos los productos que el óptimo encontró, así un súper
+    al que le faltan productos no gana por tener menos.
+
+    Cada fila trae `cadena` (texto: "Vea" o "Vea + Día"), `cadenas` (lista), `partes`
+    (qué comprar en cada uno) y `un_super` (el mejor súper único, para comparar).
 
     Devuelve None si el usuario no tiene promos manuales (todos los días darían lo mismo) o si
-    ningún súper tiene todos los productos.
+    ningún plan cubre todos los productos.
     """
     # Las promos del sitio no dependen del día: sin promos manuales, la semana es pareja.
     if not promos:
         return None
-    n_items = sum(1 for i in optimo["items"] if i["ok"])
-    if n_items == 0:
+    ok = {i["producto"] for i in optimo["items"] if i["ok"]}
+    canasta_ok = [p for p in canasta if p["nombre"] in ok]
+    if not canasta_ok:
         return None
     desde = desde or _ahora()
     cargadas_hasta = _estado_promos(desde.strftime("%Y-%m-%d"))["cargadas_hasta"]
@@ -2174,17 +2297,20 @@ def _mejor_dia_semana(canasta, precios, promos, promos_sitio_usables, optimo,
         if cargadas_hasta and fecha.strftime("%Y-%m-%d") > cargadas_hasta:
             fila["sin_promos_cargadas"] = True
         promos_dia = _promos_vigentes(promos, fecha.strftime("%Y-%m-%d"))
-        res = _analizar(canasta, precios, promos_dia, dia, promos_sitio_usables,
-                        dia_hoy=desde.weekday())
-        completos = [(c, d) for c, d in res.items() if d["n_encontrados"] == n_items]
-        if completos:
-            cadena, d = min(completos, key=lambda x: (x[1]["total_final"], x[0]))
+        plan = _mejor_compra_del_dia(canasta_ok, precios, promos_dia, dia,
+                                     promos_sitio_usables, dia_hoy=desde.weekday())
+        if plan:
+            cadenas = [p["cadena"] for p in plan["partes"]]
             fila.update({
-                "cadena": cadena,
-                "total_base": d["total_base"],
-                "reintegro": d["reintegro"],
-                "total_final": d["total_final"],
-                "mejor_promo": d["mejor_promo"],
+                "cadena": " + ".join(cadenas),
+                "cadenas": cadenas,
+                "partes": plan["partes"],
+                "total_base": plan["total_base"],
+                "reintegro": plan["reintegro"],
+                "total_final": plan["total_final"],
+                "mejor_promo": " y ".join(p["mejor_promo"] for p in plan["partes"]
+                                          if p["mejor_promo"]) or None,
+                "un_super": plan["un_super"],
             })
         dias.append(fila)
     validos = [f for f in dias if f["cadena"]]
@@ -2196,8 +2322,9 @@ def _mejor_dia_semana(canasta, precios, promos, promos_sitio_usables, optimo,
     return {
         "dias": dias,
         "mejor": mejor,
-        # > 0: esperar a `mejor` ahorra esto frente a ir hoy al mejor súper de hoy.
+        # > 0: esperar a `mejor` ahorra esto frente a la compra más barata de hoy.
         "ahorro_vs_hoy": round(hoy["total_final"] - mejor["total_final"], 2) if hoy else None,
+        "max_super": MAX_SUPER_POR_DIA,
     }
 
 
@@ -2221,6 +2348,8 @@ def _elegir_dia(mejor_dia: dict | None, desde: datetime | None = None) -> dict |
         "fecha_iso": fecha.strftime("%Y-%m-%d"),
         "en_dias": m["en_dias"],
         "cadena": m["cadena"],
+        "cadenas": m.get("cadenas") or [m["cadena"]],
+        "partes": m.get("partes"),
         "total_final": m["total_final"],
         "ahorro_vs_hoy": mejor_dia.get("ahorro_vs_hoy"),
     }
