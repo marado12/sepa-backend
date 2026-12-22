@@ -76,7 +76,8 @@ def test_un_super_incompleto_no_gana():
     opt = main._canasta_optima(canasta, precios)
     r = main._mejor_dia_semana(canasta, precios, promo, None, opt, desde=MARTES)
     # A Vea le falta B: aunque con el 50% sea "más barato", no compite.
-    assert r and all(f["cadena"] in ("Día", "Coto") for f in r["dias"]), r
+    # ✏️ 22/12 (3ra vuelta): el viernes 25/12 es Navidad, cerrado, sin cadena.
+    assert r and all(f["cadena"] in ("Día", "Coto") for f in r["dias"] if not f.get("cerrado")), r
 
 
 if __name__ == "__main__":
