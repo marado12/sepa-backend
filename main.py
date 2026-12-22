@@ -27,6 +27,7 @@ import sucursales
 from fuentes import FuenteCompuesta, FuenteCoto, FuenteVTEX, Resultado
 from precios_vtex import _pedido, _pide_contenido, buscar_precios_online, precio_unitario
 import promos_sitio
+import promos_archivo
 import medios_pago
 import limites
 
@@ -149,26 +150,17 @@ CANASTA_DEFAULT = [
     {"nombre": "Gaseosa cola",     "cantidad": 3, "unidad": "litro",  "categoria": "Bebidas",    "palabras_clave": ["gaseosa cola"]},
 ]
 
-# ✏️ 22/12 (2da vuelta): tabla rehecha leyendo las bases de cada promo. Cambió el modelo:
+# ✏️ 22/12 (6ta vuelta): las promos cargadas a mano viven en `data/promos.json` y las lee
+# `promos_archivo.cargar()`. Cargar un mes nuevo es editar ese archivo, no este código
+# (cómo hacerlo: arriba del JSON y en docs/DECISIONES.md). El modelo no cambió:
 #   - Las promos de MODO no son de un banco: valen con ~19 bancos adheridos (`bancos`), con
-#     débito, crédito o prepaga, y NO con dinero en cuenta. Las que la tabla tenía como
-#     "BNA 20% ..." eran estas.
+#     débito, crédito o prepaga, y NO con dinero en cuenta (`"modo": true` en el archivo).
 #   - Cada promo dice con qué medios vale (`medios`) y, si hace falta, con qué marca (`marcas`).
 #     La lógica de quién puede usar qué vive en medios_pago.py.
 #   - `solo_productos_seleccionados`: no se descuenta del total (Coto MODO).
-#   - `vigente_desde`: para promos de un día puntual (Provincia sáb 26/12).
+#   - `vigente_desde`: para promos de un día puntual.
 # `vigente_hasta`: pasada esa fecha `_promos_vigentes` la saca. `compra_minima`: debajo de ese
-# total no aplica. Si dos fuentes no coinciden, va el dato más exigente.
-# Fuentes (leídas el 22/12/2026):
-#   MODO:      bases de cada promo en modo.com.ar/promos (ChangoMás, DIA, Jumbo, Vea, Disco, COTO)
-#   Carrefour: carrefour.com.ar/descuentos-bancarios (Cuenta DNI, Mercado Pago, Carrefour Banco)
-#   Día:       calcularsueldo.com.ar, "Promociones Día diciembre 2026" (03/12)
-#   Provincia: calcularsueldo.com.ar, "Promociones bancarias diciembre 2026" (21/12)
-#   Cuenta DNI Chango Más/Coto: calcularsueldo.com.ar, "Supermercados con Cuenta DNI en diciembre 2026"
-#   Supervielle: lanacion.com.ar, "Navidad 2026 ..." (19/12) y calcularsueldo (21/12)
-# Sin promo propia confirmada en estas cadenas en diciembre (más allá de MODO): Galicia,
-# Santander, BBVA, Macro, ICBC, Hipotecario, Comafi, Ualá. Patagonia: solo con plan sueldo.
-_FIN_DIC_2026 = "2026-12-31"
+# total no aplica. Las fuentes de cada mes están en el propio archivo.
 
 # Bancos adheridos a las promos de supermercados de MODO (punto 7 de las bases, pago con QR).
 # Banco Provincia NO está. Por NFC, Santa Fe, Credicoop, Entre Ríos, Comafi, San Juan,
@@ -185,14 +177,6 @@ _LETRA_CHICA_MODO = ("Pagando con QR de MODO (o NFC en Android) con débito, cr�
                      "llega a la cuenta en hasta 30 días. El tope es por banco y por mes.")
 
 
-def _modo(nombre, cadena, dias, pct, tope, minima, hasta=_FIN_DIC_2026, **extra):
-    return {"nombre": nombre, "banco": "MODO", "bancos": BANCOS_MODO, "via": "modo",
-            "medios": ["debito", "credito", "prepaga"], "descuento_pct": pct,
-            "tope_reintegro": tope, "compra_minima": minima, "cadenas_aplica": [cadena],
-            "dias_semana": dias, "vigente_hasta": hasta, "letra_chica": _LETRA_CHICA_MODO, **extra}
-
-
-_SIN_FRESCOS_CARREFOUR = "No incluye carnicería, huevos, fiambrería, frutas, verduras ni electro."
 # 22/12 (3ra vuelta): lo que la promo no cubre, por palabra del nombre del producto. Esos
 # productos no suman a la base del reintegro ni a la compra mínima. Es una aproximación:
 # el usuario escribe los nombres a mano. Ver `_excluido`.
@@ -216,109 +200,26 @@ def _excluido(nombre: str, claves) -> bool:
         return False
     return bool(toks & set(claves))
 
-PROMOS_DEFAULT = [
-    # ── MODO (cualquier banco adherido) ──────────────────────────────────────
-    _modo("MODO 20% Lunes Chango Más (mín. $75.000)", "Chango Más", [0], 20.0, 25000.0, 75000.0),
-    _modo("MODO 20% Vie-Sáb Día (mín. $35.000)",      "Día",        [4, 5], 20.0, 20000.0, 35000.0),
-    _modo("MODO 20% Mar-Jue Jumbo (mín. $100.000)",   "Jumbo",      [1, 3], 20.0, 25000.0, 100000.0),
-    _modo("MODO 20% Viernes Vea (mín. $100.000)",     "Vea",        [4], 20.0, 25000.0, 100000.0),
-    _modo("MODO 20% Vie-Sáb Disco (mín. $100.000)",   "Disco",      [4, 5], 20.0, 25000.0, 100000.0),
-    # Solo en productos seleccionados y solo en el local: no se puede descontar del total.
-    _modo("MODO 25% Martes Coto (productos seleccionados)", "Coto", [1], 25.0, 0.0, 0.0,
-          hasta="2027-02-28", solo_productos_seleccionados=True),
 
-    # ── Banco Provincia / Cuenta DNI ─────────────────────────────────────────
-    {"nombre": "Cuenta DNI 10% Miércoles Carrefour (mín. $20.000)", "excluye": _EXCLUYE_FRESCOS, "banco": "Banco Provincia",
-     "via": "app", "medios": ["cuenta"], "descuento_pct": 10.0, "tope_reintegro": 0.0,
-     "compra_minima": 20000.0, "cadenas_aplica": ["Carrefour"], "dias_semana": [2],
-     "vigente_hasta": _FIN_DIC_2026,
-     "letra_chica": "Con Pago Clave DNI o el QR de la app Cuenta DNI. No vale con la Visa débito "
-                    "ni con el QR de Mercado Pago. " + _SIN_FRESCOS_CARREFOUR},
-    {"nombre": "Cuenta DNI 10% Lunes Día", "banco": "Banco Provincia", "via": "app",
-     "medios": ["cuenta"], "descuento_pct": 10.0, "tope_reintegro": 0.0,
-     "cadenas_aplica": ["Día"], "dias_semana": [0], "vigente_hasta": _FIN_DIC_2026,
-     "letra_chica": "Con dinero en cuenta desde la app Cuenta DNI."},
-    {"nombre": "Cuenta DNI 20% Lunes y Sábado Día (Visa NFC)", "banco": "Banco Provincia",
-     "via": "app", "medios": ["debito"], "marcas": ["visa"], "descuento_pct": 20.0,
-     "tope_reintegro": 0.0, "cadenas_aplica": ["Día"], "dias_semana": [0, 5],
-     "vigente_hasta": _FIN_DIC_2026,
-     "letra_chica": "Pagando con la Visa débito por NFC desde la app Cuenta DNI."},
-    {"nombre": "Cuenta DNI 20% Jueves Chango Más", "banco": "Banco Provincia", "via": "app",
-     "medios": ["cuenta"], "descuento_pct": 20.0, "tope_reintegro": 0.0,
-     "cadenas_aplica": ["Chango Más"], "dias_semana": [3], "vigente_hasta": _FIN_DIC_2026,
-     "letra_chica": "Desde la app Cuenta DNI."},
-    {"nombre": "Cuenta DNI 20% Jueves Coto (Visa NFC)", "banco": "Banco Provincia", "via": "app",
-     "medios": ["debito"], "marcas": ["visa"], "descuento_pct": 20.0, "tope_reintegro": 0.0,
-     "cadenas_aplica": ["Coto"], "dias_semana": [3], "vigente_hasta": _FIN_DIC_2026,
-     "letra_chica": "Pagando con la Visa débito por NFC desde la app Cuenta DNI."},
-    # Especial de Navidad: un solo día.
-    {"nombre": "Provincia 25% Sábado 26/12 (crédito)", "banco": "Banco Provincia",
-     "via": "tarjeta", "medios": ["credito"], "descuento_pct": 25.0, "tope_reintegro": 20000.0,
-     "cadenas_aplica": ["Día", "Carrefour", "Chango Más"], "dias_semana": [5],
-     "vigente_desde": "2026-12-26", "vigente_hasta": "2026-12-26",
-     "letra_chica": "Solo el sábado 26/12, con tarjeta de crédito. Tope $20.000."},
+PROMOS_PATH = os.getenv("PROMOS_PATH", promos_archivo.RUTA_DEFAULT)
 
-    # ── Mercado Pago (dinero en cuenta, QR de la app) ────────────────────────
-    {"nombre": "Mercado Pago 15% Jueves Carrefour (mín. $20.000)", "excluye": _EXCLUYE_FRESCOS, "banco": "Mercado Pago",
-     "via": "app", "medios": ["cuenta"], "descuento_pct": 15.0, "tope_reintegro": 0.0,
-     "compra_minima": 20000.0, "cadenas_aplica": ["Carrefour"], "dias_semana": [3],
-     "vigente_hasta": _FIN_DIC_2026,
-     "letra_chica": "QR de Mercado Pago con dinero en cuenta, en el local (no Maxi ni online). "
-                    + _SIN_FRESCOS_CARREFOUR},
-    {"nombre": "Mercado Pago 10% Miércoles Día (mín. $20.000)", "banco": "Mercado Pago",
-     "via": "app", "medios": ["cuenta"], "descuento_pct": 10.0, "tope_reintegro": 0.0,
-     "compra_minima": 20000.0, "cadenas_aplica": ["Día"], "dias_semana": [2],
-     "vigente_hasta": _FIN_DIC_2026, "letra_chica": "Con dinero en cuenta."},
 
-    # ── Personal Pay ─────────────────────────────────────────────────────────
-    {"nombre": "Personal Pay 15% Jueves Día (mín. $20.000)", "banco": "Personal Pay",
-     "via": "app", "medios": ["cuenta", "prepaga"], "descuento_pct": 15.0,
-     "tope_reintegro": 0.0, "compra_minima": 20000.0, "cadenas_aplica": ["Día"],
-     "dias_semana": [3], "vigente_hasta": _FIN_DIC_2026,
-     "letra_chica": "Con QR o NFC de la app (Visa prepaga de Personal Pay)."},
+def _cargar_promos() -> list:
+    """
+    `PROMOS_DEFAULT` desde el archivo. Si el archivo tiene errores el backend arranca igual,
+    sin promos manuales: `_estado_promos` avisa que no están actualizadas, que es mejor que
+    no levantar. La CI (test_promos_archivo.py) frena un archivo roto antes del deploy.
+    """
+    try:
+        return promos_archivo.cargar(
+            PROMOS_PATH, bancos_modo=BANCOS_MODO, letra_chica_modo=_LETRA_CHICA_MODO,
+            excluye_frescos=_EXCLUYE_FRESCOS, cadenas_validas=set(CADENAS_KEYWORDS))
+    except (OSError, promos_archivo.PromosInvalidas) as e:
+        log.error("No se pudieron cargar las promos de %s: %s", PROMOS_PATH, e)
+        return []
 
-    # ── Naranja X (el % y el tope dependen del plan: va el más bajo) ────────
-    {"nombre": "Naranja X 20% Martes Día", "banco": "Naranja X", "via": "app",
-     "descuento_pct": 20.0, "tope_reintegro": 3000.0, "cadenas_aplica": ["Día"],
-     "dias_semana": [1], "vigente_hasta": _FIN_DIC_2026,
-     "letra_chica": "20%, 25% o 30% según tu plan, con tope de $3.000 a $12.000 por semana. "
-                    "Calculamos con el más bajo."},
 
-    # ── Credicoop (Cabal) ────────────────────────────────────────────────────
-    {"nombre": "Credicoop 25% Miércoles Día", "banco": "Banco Credicoop", "via": "app",
-     "medios": ["debito", "credito"], "marcas": ["cabal"], "descuento_pct": 25.0,
-     "tope_reintegro": 15000.0, "cadenas_aplica": ["Día"], "dias_semana": [2],
-     "vigente_hasta": _FIN_DIC_2026,
-     "letra_chica": "Con Cabal Credicoop desde la app del banco o MODO. Tope $15.000 por semana."},
-
-    # ── Banco Ciudad ─────────────────────────────────────────────────────────
-    {"nombre": "Ciudad 15% Lunes y Jueves Día", "banco": "Banco Ciudad",
-     "descuento_pct": 15.0, "tope_reintegro": 0.0, "cadenas_aplica": ["Día"],
-     "dias_semana": [0, 3], "vigente_hasta": _FIN_DIC_2026,
-     "letra_chica": "Según la nota de Calcular Sueldo del 3/12; el banco no dice con qué tarjeta. "
-                    "Verificalo en la app."},
-
-    # ── Carrefour Banco ──────────────────────────────────────────────────────
-    {"nombre": "Carrefour Banco 20% Martes Carrefour (crédito)", "excluye": _EXCLUYE_FRESCOS, "banco": "Carrefour Banco",
-     "via": "tarjeta", "medios": ["credito"], "descuento_pct": 20.0, "tope_reintegro": 0.0,
-     "cadenas_aplica": ["Carrefour"], "dias_semana": [1], "vigente_hasta": _FIN_DIC_2026,
-     "letra_chica": "Con la tarjeta de crédito Carrefour, en el acto. No vale en Maxi ni con "
-                    "billeteras. " + _SIN_FRESCOS_CARREFOUR},
-    {"nombre": "Carrefour Banco 15% Viernes Carrefour (Cuenta Digital)", "excluye": _EXCLUYE_FRESCOS, "banco": "Carrefour Banco",
-     "via": "app", "medios": ["cuenta"], "descuento_pct": 15.0, "tope_reintegro": 0.0,
-     "cadenas_aplica": ["Carrefour"], "dias_semana": [4], "vigente_hasta": _FIN_DIC_2026,
-     "letra_chica": "Con la Cuenta Digital de Carrefour Banco. " + _SIN_FRESCOS_CARREFOUR},
-    {"nombre": "Carrefour Banco 10% Sáb-Dom Carrefour (Cuenta Digital)", "excluye": _EXCLUYE_FRESCOS, "banco": "Carrefour Banco",
-     "via": "app", "medios": ["cuenta"], "descuento_pct": 10.0, "tope_reintegro": 0.0,
-     "cadenas_aplica": ["Carrefour"], "dias_semana": [5, 6], "vigente_hasta": _FIN_DIC_2026,
-     "letra_chica": "Con la Cuenta Digital de Carrefour Banco. " + _SIN_FRESCOS_CARREFOUR},
-
-    # ── Banco Supervielle (solo cuotas) ──────────────────────────────────────
-    {"nombre": "Supervielle 3 cuotas s/i Cencosud y Chango Más", "banco": "Banco Supervielle",
-     "via": "tarjeta", "medios": ["credito"], "descuento_pct": 0.0, "tope_reintegro": 0.0,
-     "cadenas_aplica": ["Jumbo", "Disco", "Vea", "Chango Más"], "dias_semana": [],
-     "cuotas_sin_interes": 3, "vigente_hasta": _FIN_DIC_2026},
-]
+PROMOS_DEFAULT = _cargar_promos()
 
 
 def _promos_vigentes(promos: list, hoy: str | None = None) -> list:
@@ -389,7 +290,7 @@ BANCOS_CATALOGO = [
      "nota": "Tarjeta Carrefour los martes y Cuenta Digital viernes y fin de semana",
      "cadenas_principales": ["Carrefour"]},
     # 22/12 (5ta vuelta): sin promo confirmada en súper para diciembre 2026. Se pueden
-    # elegir igual, así cuando haya una se carga en PROMOS_DEFAULT y ya cuenta.
+    # elegir igual, así cuando haya una se carga en data/promos.json y ya cuenta.
     {"id": "Tarjeta Cencosud", "label": "Tarjeta Cencosud", "medios": ["credito"],
      "marcas": ["mastercard"], "modo": False,
      "nota": "Sin promo confirmada en súper para diciembre 2026",

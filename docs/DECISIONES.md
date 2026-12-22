@@ -37,6 +37,7 @@ Sirve para retomar el proyecto sin tener que reconstruir las conversaciones.
 | 21 | back #15 | Topes a las rutas abiertas: lista de hasta 50 productos, radio de 0,5 a 20 km, 20 comparaciones por minuto por IP (300 entre todos), límites para sugerencias y escáner, caché de 10 minutos por búsqueda en las tiendas, CORS solo para la app, sus vistas previas y localhost (`limites.py`). |
 | 22 | back #17 · front #21 | Bancos nuevos: Hipotecario y Comafi (ven las promos de MODO), Tarjeta Cencosud y Brubank (sin promo confirmada en diciembre). ICBC, Credicoop, Personal Pay, Hipotecario y Brubank con el ícono oficial de su app; Comafi con el de su sitio; Tarjeta Cencosud con siglas. |
 | 23 | front #22 | Súper con su logo oficial: el ícono del sitio de cada cadena (las 7 lo publican), igual que los bancos. Si no carga, siglas. |
+| 24 | back (rama `claude/promos-archivo-enero`) | Promos manuales fuera del código: `data/promos.json`, que el backend lee al arrancar (`promos_archivo.py`). Mismo comportamiento que antes. Enero relevado el 22/12: solo la de Coto con MODO está confirmada; las otras de MODO quedan cargadas sin confirmar. |
 
 ## 2. Decisiones (y por qué)
 
@@ -49,6 +50,16 @@ Sirve para retomar el proyecto sin tener que reconstruir las conversaciones.
 - Promos "solo productos seleccionados" (ej. Coto con MODO) se muestran pero **no se restan del total**.
 - Carrefour: las promos excluyen frescos; la base y la compra mínima se calculan sin carnicería, frutas y verduras (por palabra en el nombre).
 - Promos cargadas a mano con fecha de vencimiento; vencidas no cuentan y la app avisa.
+- Promos cargadas a mano en `data/promos.json`, no en el código (22/12). Una promo que todavía no se publicó se deja con `"confirmada": false`: queda preparada pero no se descuenta. Nunca se carga una promo de un mes sin ver sus bases.
+
+**Cómo cargar las promos de un mes** (`data/promos.json` en sepa-backend)
+1. Mirar las bases de cada promo: MODO (modo.com.ar/promos, abrir cada súper y "Ver términos y condiciones": la vigencia que vale es la de las bases, no la del listado), Carrefour (carrefour.com.ar/descuentos-bancarios) y las notas del mes de Calcular Sueldo para Día, Cuenta DNI y el resto.
+2. Si una promo sigue igual: cambiar su `vigente_hasta` (formato AAAA-MM-DD).
+3. Si es nueva: copiar una parecida y cambiar nombre, `banco`, `descuento_pct`, `tope_reintegro`, `compra_minima`, `cadenas_aplica`, `dias_semana` (lunes..domingo) y fechas. Las de MODO llevan `"modo": true` y nada de banco ni bancos.
+4. Las preparadas sin confirmar: revisar los datos contra las bases y pasar `"confirmada"` a `true`.
+5. Anotar la fuente en `"_fuente"` (o en `_fuentes`, arriba) y la fecha en `_actualizado`.
+6. Probar: `python promos_archivo.py` (dice qué está mal y en qué promo) y `python test_promos_archivo.py`.
+7. Rama nueva y PR; al sumarlo a main, Render redespliega solo. Las vencidas no hace falta borrarlas.
 
 **Fechas**
 - Todo en hora argentina fija (UTC-3), no la del servidor (Render está en UTC).
@@ -74,11 +85,11 @@ Sirve para retomar el proyecto sin tener que reconstruir las conversaciones.
 ## 3. Ideas y pendientes
 
 **Urgente**
-- **Promos de enero**: todo vence el 31/12. Hay que cargar las de enero (recordatorio el 4/1).
+- **Promos de enero** (relevado el 22/12): lo único confirmado es MODO 25% martes en Coto (productos seleccionados, hasta 28/02/27). Las bases de MODO de Chango Más, Día, Vea, Jumbo y Disco dicen hasta el 31/12/2026 (el listado de MODO las muestra hasta marzo, pero eso no son las bases): quedan en `data/promos.json` con `"confirmada": false`. Carrefour, Cuenta DNI, Día, Mercado Pago, Personal Pay, Naranja X, Credicoop, Ciudad y Supervielle: nada publicado de enero todavía. Revisar el 4/1 (recordatorio) y confirmar o cargar.
 
 **Ideas charladas, sin hacer**
 - Logos de bancos: revisar permisos de marca antes de un lanzamiento público. Los íconos dependen del servicio de íconos de Google; si deja de andar, quedan las siglas.
-- Promos en un archivo editable (JSON/planilla) en vez de dentro de `main.py`, así cargar un mes no es un deploy de código.
+- ~~Promos en un archivo editable (JSON/planilla) en vez de dentro de `main.py`.~~ **Hecho el 22/12** (fila 24). Sigue siendo un deploy (subir el JSON a main), pero sin tocar código.
 - "Te faltan $X para la promo" (los mínimos de MODO son de 75 a 100 mil).
 - Botón "no es este producto" para corregir coincidencias malas.
 - Vista previa de la lista.
@@ -92,7 +103,7 @@ Sirve para retomar el proyecto sin tener que reconstruir las conversaciones.
 - En Junín el catálogo de sucursales solo tiene Día, Vea y Chango Más cerca.
 - **La Anónima** no está y por ahora no se puede sumar: su tienda online no es VTEX (plataforma propia) y le contesta "403 Forbidden" a un navegador en la nube, así que lo más probable es que también rechace a Render. Sin ver el sitio no se puede armar la fuente de precios. Alternativas: los precios del SEPA (que la incluye, pero hoy Render no lo puede bajar) o probar desde una PC con IP de casa.
 - **Jumbo y Disco** tienen precios, pero no están en `data/sucursales.csv`, así que nunca se consultan (`INCLUIR_CADENAS_SIN_GEO=0`). Para sumarlos hace falta el parquet de sucursales del SEPA (`scripts/generar_sucursales.py`). En Junín no hay.
-- Bancos sumados el 22/12: Hipotecario y Comafi (ven las promos de MODO), Tarjeta Cencosud y Brubank (sin promo confirmada en diciembre: se cargan en `PROMOS_DEFAULT` cuando haya).
+- Bancos sumados el 22/12: Hipotecario y Comafi (ven las promos de MODO), Tarjeta Cencosud y Brubank (sin promo confirmada en diciembre: se cargan en `data/promos.json` cuando haya).
 
 **Deuda técnica**
 - `main.py` tiene ~4.000 líneas: partirlo en módulos (promos, comparar, sugerencias).

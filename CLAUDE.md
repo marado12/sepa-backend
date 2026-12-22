@@ -50,6 +50,7 @@ de sucursales tenga Vea a ~1,5 km de Junín (regresión del problema abierto #2)
 | `precios_vtex.py` | Matching y traducción a la forma que consume el optimizador. `UMBRAL_MATCH = 0.45`. |
 | `sucursales.py` | `cadenas_cerca(lat, lon, radio)`. **stdlib puro, sin pandas — el CI lo verifica.** Existe para sobrevivir a que el pipeline de parquet esté roto. No le agregues imports pesados. |
 | `promos_sitio.py` | Parseo de promos bancarias desde los Teasers. |
+| `promos_archivo.py` + `data/promos.json` | Promos bancarias cargadas a mano (antes `PROMOS_DEFAULT` en main.py). Se editan en el JSON; `python promos_archivo.py` lo valida. Solo stdlib. |
 | `medios_pago.py` | Qué promos puede usar el usuario según banco, débito/crédito/dinero en cuenta y marca; las de MODO valen para cualquier banco adherido (`BANCOS_MODO` en main.py). Solo stdlib. |
 | `outliers.py` | Detección de precios anómalos. |
 | `data/sucursales.csv` | 2.162 sucursales con lat/lon. El catálogo congelado. |
@@ -107,6 +108,8 @@ súper tiene todo. Tests: `test_promos_usuario.py`, en la CI.
 
 ## Tabla de promos manual (22/12)
 
+✏️ **Desde la 6ta vuelta (22/12) la tabla vive en `data/promos.json`** y `main.PROMOS_DEFAULT` se arma al arrancar con `promos_archivo.cargar()`. Cómo editarla: arriba del JSON y en `docs/DECISIONES.md`. Si el archivo está roto, el backend arranca sin promos manuales (y avisa); la CI lo frena antes (`test_promos_archivo.py`).
+
 `PROMOS_DEFAULT` se rehízo con las promos de diciembre 2026 (fuentes en el comentario de la tabla).
 Cada promo trae `vigente_hasta` y `_promos_vigentes()` saca las vencidas en todos los lugares que
 leen la tabla: una tabla vieja deja de prometer descuentos en vez de inventarlos. `compra_minima`
@@ -142,6 +145,7 @@ mismo texto mientras busca comparten las tareas (`_sugerencias_en_curso`). Cada 
 | `CACHE_DIR` | `/tmp/sepa_cache` | Efímero en Render. |
 | `PRECIOS_MANUALES_PATH` | `$CACHE_DIR/precios_manuales.json` | |
 | `SUCURSALES_PATH` | `data/sucursales.csv` | |
+| `PROMOS_PATH` | `data/promos.json` | Promos bancarias cargadas a mano. |
 | `SEPA_MAX_REINTENTOS` | `3` | |
 | `SEPA_BACKOFF_BASE_S` | `30` | |
 | `SEPA_FALLBACK_MAX_DIAS` | `7` | Cuántos días atrás buscar un parquet usable. |
