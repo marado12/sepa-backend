@@ -124,6 +124,18 @@ def test_main_tabla_coherente():
     assert "Banco Provincia" not in main.BANCOS_MODO
 
 
+def test_main_hipotecario_y_comafi_tienen_las_de_modo():
+    # 22/12 (5ta vuelta): estaban en BANCOS_MODO pero no en el catálogo, así que nadie
+    # podía elegirlos. Al sumarlos, ven las promos de MODO.
+    main = _main()
+    ids = {b["id"] for b in main.BANCOS_CATALOGO}
+    for bid in ("Banco Hipotecario", "Banco Comafi"):
+        assert bid in ids and bid in main.BANCOS_MODO, bid
+        modo = [p for p in mp.promos_del_banco(main.PROMOS_DEFAULT, bid) if p.get("via") == "modo"]
+        assert modo, bid
+    assert {"Tarjeta Cencosud", "Brubank"} <= ids
+
+
 def test_main_coto_modo_no_se_descuenta_del_total():
     main = _main()
     coto = next(p for p in main.PROMOS_DEFAULT if p["cadenas_aplica"] == ["Coto"]
