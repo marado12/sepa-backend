@@ -6,7 +6,7 @@ Deploy: Railway / Render / Fly.io
 import gc
 import io, os, re, math, time, zipfile, logging, json
 import secrets
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 from contextlib import asynccontextmanager
 
@@ -191,6 +191,28 @@ def _modo(nombre, cadena, dias, pct, tope, minima, hasta=_FIN_DIC_2026, **extra)
 
 
 _SIN_FRESCOS_CARREFOUR = "No incluye carnicería, huevos, fiambrería, frutas, verduras ni electro."
+# 22/12 (3ra vuelta): lo que la promo no cubre, por palabra del nombre del producto. Esos
+# productos no suman a la base del reintegro ni a la compra mínima. Es una aproximación:
+# el usuario escribe los nombres a mano. Ver `_excluido`.
+_EXCLUYE_FRESCOS = [
+    "carne", "carnes", "picada", "asado", "bife", "bifes", "milanesa", "milanesas", "nalga",
+    "cuadril", "vacio", "matambre", "pollo", "pechuga", "muslo", "cerdo", "bondiola",
+    "huevo", "huevos", "fiambre", "jamon", "salame", "mortadela",
+    "fruta", "frutas", "verdura", "verduras", "banana", "bananas", "manzana", "manzanas",
+    "naranja", "naranjas", "mandarina", "mandarinas", "limon", "limones", "pera", "peras",
+    "papa", "papas", "cebolla", "cebollas", "zanahoria", "zanahorias", "lechuga", "zapallo",
+    "tomate", "tomates", "morron", "ajo",
+]
+# Si el nombre dice esto, es un envasado aunque nombre una fruta o una verdura.
+_NO_FRESCO = {"lata", "jugo", "pure", "salsa", "triturado", "congelado", "congelada",
+              "congelados", "fritas", "mermelada", "dulce", "enlatado", "conserva"}
+
+
+def _excluido(nombre: str, claves) -> bool:
+    toks = set(normalizar(nombre).split())
+    if toks & _NO_FRESCO:
+        return False
+    return bool(toks & set(claves))
 
 PROMOS_DEFAULT = [
     # ── MODO (cualquier banco adherido) ──────────────────────────────────────
@@ -204,7 +226,7 @@ PROMOS_DEFAULT = [
           hasta="2027-02-28", solo_productos_seleccionados=True),
 
     # ── Banco Provincia / Cuenta DNI ─────────────────────────────────────────
-    {"nombre": "Cuenta DNI 10% Miércoles Carrefour (mín. $20.000)", "banco": "Banco Provincia",
+    {"nombre": "Cuenta DNI 10% Miércoles Carrefour (mín. $20.000)", "excluye": _EXCLUYE_FRESCOS, "banco": "Banco Provincia",
      "via": "app", "medios": ["cuenta"], "descuento_pct": 10.0, "tope_reintegro": 0.0,
      "compra_minima": 20000.0, "cadenas_aplica": ["Carrefour"], "dias_semana": [2],
      "vigente_hasta": _FIN_DIC_2026,
@@ -235,7 +257,7 @@ PROMOS_DEFAULT = [
      "letra_chica": "Solo el sábado 26/12, con tarjeta de crédito. Tope $20.000."},
 
     # ── Mercado Pago (dinero en cuenta, QR de la app) ────────────────────────
-    {"nombre": "Mercado Pago 15% Jueves Carrefour (mín. $20.000)", "banco": "Mercado Pago",
+    {"nombre": "Mercado Pago 15% Jueves Carrefour (mín. $20.000)", "excluye": _EXCLUYE_FRESCOS, "banco": "Mercado Pago",
      "via": "app", "medios": ["cuenta"], "descuento_pct": 15.0, "tope_reintegro": 0.0,
      "compra_minima": 20000.0, "cadenas_aplica": ["Carrefour"], "dias_semana": [3],
      "vigente_hasta": _FIN_DIC_2026,
@@ -275,16 +297,16 @@ PROMOS_DEFAULT = [
                     "Verificalo en la app."},
 
     # ── Carrefour Banco ──────────────────────────────────────────────────────
-    {"nombre": "Carrefour Banco 20% Martes Carrefour (crédito)", "banco": "Carrefour Banco",
+    {"nombre": "Carrefour Banco 20% Martes Carrefour (crédito)", "excluye": _EXCLUYE_FRESCOS, "banco": "Carrefour Banco",
      "via": "tarjeta", "medios": ["credito"], "descuento_pct": 20.0, "tope_reintegro": 0.0,
      "cadenas_aplica": ["Carrefour"], "dias_semana": [1], "vigente_hasta": _FIN_DIC_2026,
      "letra_chica": "Con la tarjeta de crédito Carrefour, en el acto. No vale en Maxi ni con "
                     "billeteras. " + _SIN_FRESCOS_CARREFOUR},
-    {"nombre": "Carrefour Banco 15% Viernes Carrefour (Cuenta Digital)", "banco": "Carrefour Banco",
+    {"nombre": "Carrefour Banco 15% Viernes Carrefour (Cuenta Digital)", "excluye": _EXCLUYE_FRESCOS, "banco": "Carrefour Banco",
      "via": "app", "medios": ["cuenta"], "descuento_pct": 15.0, "tope_reintegro": 0.0,
      "cadenas_aplica": ["Carrefour"], "dias_semana": [4], "vigente_hasta": _FIN_DIC_2026,
      "letra_chica": "Con la Cuenta Digital de Carrefour Banco. " + _SIN_FRESCOS_CARREFOUR},
-    {"nombre": "Carrefour Banco 10% Sáb-Dom Carrefour (Cuenta Digital)", "banco": "Carrefour Banco",
+    {"nombre": "Carrefour Banco 10% Sáb-Dom Carrefour (Cuenta Digital)", "excluye": _EXCLUYE_FRESCOS, "banco": "Carrefour Banco",
      "via": "app", "medios": ["cuenta"], "descuento_pct": 10.0, "tope_reintegro": 0.0,
      "cadenas_aplica": ["Carrefour"], "dias_semana": [5, 6], "vigente_hasta": _FIN_DIC_2026,
      "letra_chica": "Con la Cuenta Digital de Carrefour Banco. " + _SIN_FRESCOS_CARREFOUR},
@@ -404,12 +426,57 @@ _estado_descarga: dict[int, dict] = {}
 _degradado: dict[int, str] = {}
 
 
+# ✏️ 22/12 (3ra vuelta): hora argentina. Render corre en UTC: con `datetime.now()`, de 21 a
+# 24 h "hoy" era mañana, se aplicaban las promos del día siguiente y /api/dias corría la
+# etiqueta "Hoy". Argentina no tiene horario de verano, así que alcanza con UTC-3 fijo
+# (sin depender de que el servidor tenga tzdata). Devuelve una fecha sin zona, como antes.
+_TZ_AR = timezone(timedelta(hours=-3))
+
+
+def _ahora() -> datetime:
+    return datetime.now(_TZ_AR).replace(tzinfo=None)
+
+
 def _hoy() -> str:
-    return datetime.now().strftime("%Y-%m-%d")
+    return _ahora().strftime("%Y-%m-%d")
+
+
+# Días en que los súper cierran (MM-DD). No se ofrecen para ir ni cuentan en el mejor día.
+FERIADOS_CIERRAN = {"01-01": "Año Nuevo", "05-01": "Día del Trabajador", "12-25": "Navidad"}
+
+
+def _cerrado(fecha: datetime) -> str | None:
+    """El motivo si los súper cierran ese día (feriado), o None."""
+    return FERIADOS_CIERRAN.get(fecha.strftime("%m-%d"))
+
+
+def _estado_promos(hoy: str | None = None) -> dict:
+    """
+    Hasta cuándo están cargadas las promos de los bancos (22/12, 3ra vuelta).
+
+    PROMOS_DEFAULT se carga a mano y vence a fin de mes. Sin esto, el 1/1 la app
+    dejaba de descontar sin decir nada y parecía que ningún banco tenía promos.
+    """
+    hoy = hoy or _hoy()
+    descontables = [p for p in PROMOS_DEFAULT
+                    if p.get("descuento_pct", 0) > 0 and medios_pago.descontable(p)]
+    hastas = [p["vigente_hasta"] for p in descontables if p.get("vigente_hasta")]
+    hasta = max(hastas) if hastas else None
+    vigentes = _promos_vigentes(descontables, hoy)
+    dias = None
+    if hasta:
+        dias = (datetime.strptime(hasta, "%Y-%m-%d") - datetime.strptime(hoy, "%Y-%m-%d")).days
+    return {
+        "cargadas_hasta": hasta,
+        "vencidas": not vigentes,
+        "vencen_en_dias": dias,
+        "aviso": ("Las promos de los bancos no están actualizadas: por ahora no las "
+                  "descontamos." if not vigentes else None),
+    }
 
 
 def _ahora_iso() -> str:
-    return datetime.now().isoformat(timespec="seconds")
+    return _ahora().isoformat(timespec="seconds")
 
 
 def _registrar_intento(dia: int) -> None:
@@ -1106,7 +1173,7 @@ def _descargar_y_procesar(dia: int) -> tuple:
     """
     url      = SEPA_URLS[dia]
     zip_path = os.path.join(CACHE_DIR, f"sepa_dia{dia}_tmp.zip")
-    cache_base = os.path.join(CACHE_DIR, f"sepa_dia{dia}_{datetime.now().strftime('%Y-%m-%d')}")
+    cache_base = os.path.join(CACHE_DIR, f"sepa_dia{dia}_{_ahora().strftime('%Y-%m-%d')}")
     path_suc  = cache_base + "_suc.parquet"
     path_prod = cache_base + "_prod.parquet"
 
@@ -1884,7 +1951,7 @@ def _en_el_total(entry: dict | None) -> dict | None:
     return entry
 
 
-def _analizar(canasta, precios, promos, dia, promos_sitio_por_cadena=None):
+def _analizar(canasta, precios, promos, dia, promos_sitio_por_cadena=None, dia_hoy=None):
     """
     Calcula totales y mejor promo por cadena.
 
@@ -1945,9 +2012,14 @@ def _analizar(canasta, precios, promos, dia, promos_sitio_por_cadena=None):
                 continue
             if not medios_pago.descontable(pr):
                 continue    # 22/12: solo en productos seleccionados (Coto MODO): no va al total
-            if total < pr.get("compra_minima", 0):
+            # 22/12 (3ra vuelta): lo que la promo excluye (Carrefour: frescos) no es base.
+            base = total
+            if pr.get("excluye"):
+                base -= sum(d["subtotal"] for d in detalle
+                            if d["ok"] and _excluido(d["producto"], pr["excluye"]))
+            if base < pr.get("compra_minima", 0):
                 continue    # 22/12: debajo de la compra mínima la promo no aplica
-            r = total * (pr["descuento_pct"] / 100)
+            r = base * (pr["descuento_pct"] / 100)
             if pr.get("tope_reintegro", 0) > 0:
                 r = min(r, pr["tope_reintegro"])
             if r > mejor_r:
@@ -1959,8 +2031,10 @@ def _analizar(canasta, precios, promos, dia, promos_sitio_por_cadena=None):
         banco_promo = None
         del_sitio = (promos_sitio_por_cadena or {}).get(cadena)
         if del_sitio:
+            # 22/12 (3ra vuelta): una promo del sitio sin día escrito es la de hoy y no
+            # cuenta para otro día (`dia_hoy`); la que dice el día, solo ese día.
             n_sitio, r_sitio, c_sitio, b_sitio = promos_sitio.reintegro_para(
-                cadena, del_sitio, detalle)
+                cadena, del_sitio, detalle, dia=dia, dia_hoy=dia_hoy)
             if n_sitio:
                 # Pisa a la manual incluso si da menos reintegro: es el dato vigente.
                 mejor_promo, mejor_r, mejor_cuotas = n_sitio, r_sitio, c_sitio
@@ -2084,15 +2158,24 @@ def _mejor_dia_semana(canasta, precios, promos, promos_sitio_usables, optimo,
     n_items = sum(1 for i in optimo["items"] if i["ok"])
     if n_items == 0:
         return None
-    desde = desde or datetime.now()
+    desde = desde or _ahora()
+    cargadas_hasta = _estado_promos(desde.strftime("%Y-%m-%d"))["cargadas_hasta"]
     dias = []
     for i in range(7):
         fecha = desde + timedelta(days=i)
         dia = fecha.weekday()
-        promos_dia = _promos_vigentes(promos, fecha.strftime("%Y-%m-%d"))
-        res = _analizar(canasta, precios, promos_dia, dia, promos_sitio_usables)
-        completos = [(c, d) for c, d in res.items() if d["n_encontrados"] == n_items]
         fila = {"dia": dia, "fecha": fecha.strftime("%d/%m"), "en_dias": i, "cadena": None}
+        # 22/12 (3ra vuelta): un feriado en que cierran los súper no es opción.
+        if _cerrado(fecha):
+            fila["cerrado"] = _cerrado(fecha)
+            dias.append(fila)
+            continue
+        if cargadas_hasta and fecha.strftime("%Y-%m-%d") > cargadas_hasta:
+            fila["sin_promos_cargadas"] = True
+        promos_dia = _promos_vigentes(promos, fecha.strftime("%Y-%m-%d"))
+        res = _analizar(canasta, precios, promos_dia, dia, promos_sitio_usables,
+                        dia_hoy=desde.weekday())
+        completos = [(c, d) for c, d in res.items() if d["n_encontrados"] == n_items]
         if completos:
             cadena, d = min(completos, key=lambda x: (x[1]["total_final"], x[0]))
             fila.update({
@@ -2338,8 +2421,11 @@ def _fichas(canasta: list, precios: dict, resultado: dict, promedios: dict,
         if r_total > 0 and filas_con_promedio:
             if d.get("origen_promo") == "sitio" and promos_sitio_por_cadena:
                 # `reintegro_para` ya acota por producto: exacto, no proporcional.
+                # Solo la promo que eligió `_analizar` (ya filtrada por día).
+                la_elegida = [p for p in promos_sitio_por_cadena.get(cadena) or []
+                              if p.nombre == d.get("mejor_promo")]
                 _n, r_acotado, _c, _b = promos_sitio.reintegro_para(
-                    cadena, promos_sitio_por_cadena.get(cadena) or [], filas_con_promedio)
+                    cadena, la_elegida, filas_con_promedio)
             elif total_envase > 0:
                 # Promo bancaria de cadena: se aplica parejo a toda la compra, así
                 # que la parte atribuible a las filas comparables es proporcional.
@@ -2489,7 +2575,7 @@ def _bg_descargar(dia: int):
                 if intento < SEPA_MAX_REINTENTOS:
                     espera = SEPA_BACKOFF_BASE_S * (2 ** (intento - 1))   # 30, 60, 120...
                     _estado_descarga.setdefault(dia, {})["proximo_reintento"] = (
-                        datetime.now() + timedelta(seconds=espera)
+                        _ahora() + timedelta(seconds=espera)
                     ).isoformat(timespec="seconds")
                     log.warning(f"[BG] Reintentando día {dia} en {espera}s")
                     # Seguro: BackgroundTasks corre en threadpool, no en el event loop.
@@ -2533,7 +2619,7 @@ SOLO_ADMIN = [Depends(requiere_admin)]
 
 @app.post("/refresh", dependencies=SOLO_ADMIN)
 async def refresh_sepa(background_tasks: BackgroundTasks):
-    dia_hoy = datetime.now().weekday()
+    dia_hoy = _ahora().weekday()
 
     # Si ya hay una descarga activa para hoy, no lanzar otra
     if dia_hoy in _descarga_en_progreso:
@@ -2548,7 +2634,7 @@ async def refresh_sepa(background_tasks: BackgroundTasks):
     # Limpiar parquets del día de hoy en disco para forzar re-descarga limpia.
     # Esto elimina parquets viejos (ej: generados con float32) que podrían quedar
     # en /tmp de deployments anteriores y causar precios incorrectos.
-    fecha_hoy = datetime.now().strftime("%Y-%m-%d")
+    fecha_hoy = _ahora().strftime("%Y-%m-%d")
     cache_base = os.path.join(CACHE_DIR, f"sepa_dia{dia_hoy}_{fecha_hoy}")
     archivos_a_borrar = [cache_base + "_suc.parquet"]
     for cad in CADENAS_KEYWORDS.keys():
@@ -2592,7 +2678,7 @@ def get_bancos(cadenas: str = ""):
       - cadenas_principales: cadenas donde aplica alguna promo
       - promos_hoy: promos del banco activas para el día actual (dia_semana actual)
     """
-    dia_hoy = datetime.now().weekday()
+    dia_hoy = _ahora().weekday()
     cadenas_filtro = {c.strip() for c in cadenas.split(",") if c.strip()} if cadenas else set()
 
     resultado = []
@@ -2646,7 +2732,7 @@ def get_bancos(cadenas: str = ""):
             "tiene_promo_hoy": len(promos_hoy) > 0,
         })
 
-    return {"bancos": resultado, "dia_hoy": dia_hoy}
+    return {"bancos": resultado, "dia_hoy": dia_hoy, "promos_estado": _estado_promos()}
 
 
 @app.get("/api/cadenas")
@@ -2659,20 +2745,23 @@ def get_dias():
     """Devuelve los próximos 7 días con nombre, fecha y número de día SEPA (0=lunes)."""
     from datetime import timedelta
     NOMBRES = ["Lunes","Martes","Miércoles","Jueves","Viernes","Sábado","Domingo"]
-    hoy = datetime.now()
+    hoy = _ahora()
     dias = []
     for i in range(7):
         d = hoy + timedelta(days=i)
         dia_num = d.weekday()
-        promos_dia = [p["nombre"] for p in _promos_vigentes(PROMOS_DEFAULT)
-                      if not p.get("dias_semana") or dia_num in p["dias_semana"]]
+        cerrado = _cerrado(d)
+        promos_dia = [] if cerrado else [
+            p["nombre"] for p in _promos_vigentes(PROMOS_DEFAULT, d.strftime("%Y-%m-%d"))
+            if not p.get("dias_semana") or dia_num in p["dias_semana"]]
         dias.append({
             "dia": dia_num,
             "label": ("Hoy · " if i == 0 else "Mañana · " if i == 1 else "") + NOMBRES[dia_num],
             "fecha": d.strftime("%d/%m"),
             "promos": promos_dia,
+            "cerrado": cerrado,   # 22/12: "Navidad", "Año Nuevo"... o None
         })
-    return {"dias": dias}
+    return {"dias": dias, "promos_estado": _estado_promos()}
 
 
 @app.get("/api/precios-manuales")
@@ -2703,7 +2792,7 @@ def upsert_precio_manual(item: PrecioManualItem):
     data.setdefault(item.cadena, {})[item.producto] = {
         "precio_min": item.precio_min,
         "nota": item.nota,
-        "actualizado": datetime.now().strftime("%Y-%m-%d %H:%M"),
+        "actualizado": _ahora().strftime("%Y-%m-%d %H:%M"),
     }
     _guardar_precios_manuales(data)
     log.info(f"[MANUAL] Guardado: {item.cadena} / {item.producto} = ${item.precio_min}")
@@ -2725,7 +2814,7 @@ def delete_precio_manual(cadena: str, producto: str):
 
 @app.get("/api/status")
 def get_status():
-    dia_hoy = datetime.now().weekday()
+    dia_hoy = _ahora().weekday()
     dias_en_cache = []
     for dia, (_, prod_path, fecha) in _cache.items():
         dias_en_cache.append({
@@ -3028,7 +3117,7 @@ def _sugerencias_sepa(q: str, limite: int = 8) -> list[dict]:
     if len(q) < 2:
         return []
 
-    dia_hoy = datetime.now().weekday()
+    dia_hoy = _ahora().weekday()
     if dia_hoy not in _cache:
         return []
 
@@ -3281,7 +3370,7 @@ async def _resolver_precios(req, dia: int, canasta: list) -> tuple[dict, dict]:
 async def comparar(req: ComparacionRequest):
     t0 = time.perf_counter()
 
-    dia = req.dia if req.dia is not None else datetime.now().weekday()
+    dia = req.dia if req.dia is not None else _ahora().weekday()
 
     if req.lat is None and req.lon is None and req.provincia is None:
         raise HTTPException(400, "Requerido: lat+lon o provincia")
@@ -3356,7 +3445,8 @@ async def comparar(req: ComparacionRequest):
     # (`promos_sitio`) sigue mostrando todas: es información de la cadena.
     promos_sitio_usables = promos_sitio.filtrar_para_usuario(promos_del_sitio, bancos_usuario)
 
-    resultado    = _analizar(canasta, precios, _promos_vigentes(promos), dia, promos_sitio_usables)
+    resultado    = _analizar(canasta, precios, _promos_vigentes(promos), dia, promos_sitio_usables,
+                             dia_hoy=_ahora().weekday())
     optimo       = _canasta_optima(canasta, precios)
     optimo["comparacion"] = _comparar_con_un_solo_super(optimo, resultado)
     mejor_dia    = _mejor_dia_semana(canasta, precios, promos, promos_sitio_usables, optimo)
@@ -3416,6 +3506,8 @@ async def comparar(req: ComparacionRequest):
         "optimo": optimo,
         # 22/12: el mejor día de los próximos 7 con las promos del usuario (None sin promos)
         "mejor_dia": mejor_dia,
+        # 22/12 (3ra vuelta): si las promos de los bancos vencieron, la app lo dice
+        "promos_estado": _estado_promos(),
         "n_precios": len(precios),
         "fecha_datos": fecha_datos,   # cuándo se descargó el ZIP del SEPA
         # roadmap 0.2: True si estos precios NO son de hoy porque el SEPA falló
@@ -3438,7 +3530,7 @@ async def precargar(dia: int, background_tasks: BackgroundTasks):
                 "message": f"Descarga ya en curso para día {dia}"}
 
     # Si ya está en cache válido, no hacer nada
-    fecha_hoy = datetime.now().strftime("%Y-%m-%d")
+    fecha_hoy = _ahora().strftime("%Y-%m-%d")
     if dia in _cache:
         _, prod_path, fecha_cache = _cache[dia]
         if fecha_cache == fecha_hoy and _prod_path_valido(prod_path):
@@ -3463,7 +3555,7 @@ def diagnostico_sucursales(lat: float, lon: float, radio_km: float = 20.0):
     Útil para verificar si el filtro geográfico funciona correctamente.
     Devuelve las sucursales más cercanas con su distancia real.
     """
-    dia_hoy = datetime.now().weekday()
+    dia_hoy = _ahora().weekday()
     if dia_hoy not in _cache:
         raise HTTPException(503, "Cache no disponible — esperá que termine la precarga")
 
@@ -3512,7 +3604,7 @@ def diagnostico_cencosud():
     incluyendo las que no tienen coordenadas.
     """
     try:
-        dia_hoy = datetime.now().weekday()
+        dia_hoy = _ahora().weekday()
         if dia_hoy not in _cache:
             raise HTTPException(503, "Cache no disponible — esperá que termine la precarga")
 
