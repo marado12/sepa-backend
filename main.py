@@ -3049,8 +3049,22 @@ def producto_por_ean(ean: str = ""):
         conteo[o.producto] = conteo.get(o.producto, 0) + 1
     nombre = min(conteo, key=lambda n: (-conteo[n], len(n)))
     marca = next((o.marca for o in ofertas if o.producto == nombre and o.marca), None)
+    # 22/12: el precio online de cada súper, para la pantalla "Escanear un producto" del
+    # inicio. Uno por cadena (el más barato si trae más de uno), del más barato al más caro.
+    por_cadena = {}
+    for o in ofertas:
+        if not o.disponible or not o.precio:
+            continue
+        if o.cadena not in por_cadena or o.precio < por_cadena[o.cadena].precio:
+            por_cadena[o.cadena] = o
+    precios = [{
+        "cadena": o.cadena,
+        "precio": round(o.precio, 2),
+        "precio_lista": round(o.precio_lista, 2) if o.precio_lista and o.precio_lista > o.precio else None,
+        "unidad_medida": o.unidad_medida,
+    } for o in sorted(por_cadena.values(), key=lambda o: o.precio)]
     return {"ean": ean, "nombre": nombre, "marca": marca,
-            "cadenas": sorted({o.cadena for o in ofertas})}
+            "cadenas": sorted({o.cadena for o in ofertas}), "precios": precios}
 
 
 def _get_fuente_online():
