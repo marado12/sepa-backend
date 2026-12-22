@@ -45,6 +45,22 @@ def test_el_endpoint_devuelve_el_nombre_mas_repetido():
     d = r.json()
     assert d["nombre"] == "Yerba Mate Playadito 1 Kg"
     assert d["cadenas"] == ["Carrefour", "Día", "Vea"]
+    # 22/12: precio de cada súper, del más barato al más caro
+    assert [(p["cadena"], p["precio"]) for p in d["precios"]] == [
+        ("Día", 5000), ("Carrefour", 5100), ("Vea", 5200)], d["precios"]
+
+
+def test_precios_uno_por_cadena_y_sin_los_no_disponibles():
+    agotado = _of("Vea", "Yerba Mate Playadito 1 Kg", 4000, EAN)
+    agotado.disponible = False
+    res = Resultado(consultadas=["Día", "Vea"], ofertas=[
+        _of("Día", "Yerba Mate Playadito 1 Kg", 5300, EAN),
+        _of("Día", "Yerba Mate Playadito 1 Kg x2", 5000, EAN),
+        agotado,
+    ])
+    with patch.object(main.FuenteVTEX, "buscar_ean", return_value=res):
+        d = TestClient(main.app).get(f"/api/producto-por-ean?ean={EAN}").json()
+    assert [(p["cadena"], p["precio"]) for p in d["precios"]] == [("Día", 5000)], d["precios"]
 
 
 def test_codigo_invalido_y_no_encontrado():
