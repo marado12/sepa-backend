@@ -48,6 +48,11 @@ _BANCOS = [
     ("Mercado Pago",      ("mercado pago", "mercadopago")),
     ("MODO",              ("modo",)),
     ("Naranja X",         ("naranja",)),
+    # 22/12: bancos sumados al catálogo de la pantalla
+    ("Banco Credicoop",   ("credicoop",)),
+    ("Banco Patagonia",   ("patagonia",)),
+    ("Carrefour Banco",   ("carrefour banco", "tarjeta carrefour")),
+    ("Personal Pay",      ("personal pay",)),
 ]
 
 # Promos por unidad: el descuento NO se aplica al total de la canasta.
