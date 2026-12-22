@@ -2702,6 +2702,105 @@ def _agrupar_en_canonicos(descripciones: list[str], umbral: float = 0.70) -> lis
 @app.get("/api/buscar-productos")
 def buscar_productos(q: str = "", limite: int = 8):
     """
+    Sugerencias para el alta y la edición de la canasta.
+
+    22/12: primero el SEPA (como antes); si no trae nada —en Render el SEPA no baja, así
+    que las sugerencias salían siempre vacías— se buscan en los precios online, que es de
+    donde salen hoy las comparaciones. Con FUENTE_PRECIOS=sepa queda solo el SEPA.
+    """
+    q = (q or "").strip()
+    limite = max(1, min(int(limite or 8), 15))
+    sepa = _sugerencias_sepa(q, limite)
+    if sepa or FUENTE_PRECIOS == "sepa":
+        return {"sugerencias": sepa, "fuente": "sepa"}
+    return {"sugerencias": _sugerencias_online(q, limite), "fuente": "online"}
+
+
+# 22/12: sugerencias desde las tiendas online. Una búsqueda liviana (una página chica por
+# cadena, timeouts cortos, sin reintentos) y un caché en memoria por texto, porque el
+# frontend pregunta mientras el usuario escribe.
+SUGERENCIAS_TTL_S = 30 * 60
+SUGERENCIAS_CACHE_MAX = 300
+_cache_sugerencias: dict[str, tuple[float, list]] = {}
+_fuente_sugerencias = None
+
+
+def _get_fuente_sugerencias():
+    global _fuente_sugerencias
+    if _fuente_sugerencias is None:
+        _fuente_sugerencias = FuenteCompuesta(
+            FuenteVTEX(timeout=(3, 5), max_reintentos=1, pagina=12),
+            FuenteCoto(timeout=(3, 5)),
+        )
+    return _fuente_sugerencias
+
+
+def _sugerencias_online(q: str, limite: int = 8) -> list[dict]:
+    """
+    Productos que las tiendas online devuelven para `q`, agrupados por nombre.
+
+    Cada sugerencia: {nombre, variantes (cuántos súper lo tienen), marca, ean,
+    precio_desde, cadena_mas_barata, cadenas, unidad_medida}. Primero los que tienen
+    todas las palabras escritas en el nombre; después los que están en más súper; a
+    igualdad, el más barato. Nunca levanta: sin datos devuelve [].
+    """
+    q_norm = normalizar(q)
+    toks = [t for t in q_norm.split() if len(t) > 1 and t not in _STOPWORDS]
+    if len(q_norm) < 3 or not toks:
+        return []
+
+    ahora = time.monotonic()
+    guardado = _cache_sugerencias.get(q_norm)
+    if guardado and ahora - guardado[0] < SUGERENCIAS_TTL_S:
+        return guardado[1][:limite]
+
+    try:
+        res = _get_fuente_sugerencias().buscar(q)
+    except Exception as e:                            # noqa: BLE001 — sugerir nunca rompe el alta
+        log.warning(f"sugerencias online error: {e}")
+        return []
+
+    grupos: dict[str, dict] = {}
+    for o in res.ofertas:
+        if not o.producto or not o.precio or o.precio <= 0 or not o.disponible:
+            continue
+        clave = normalizar(o.producto)
+        g = grupos.get(clave)
+        if g is None:
+            g = grupos[clave] = {"nombre": o.producto.strip(), "marca": o.marca or None,
+                                 "ean": o.ean or None, "precio_desde": float(o.precio),
+                                 "cadena_mas_barata": o.cadena, "cadenas": set(),
+                                 "unidad_medida": o.unidad_medida or None}
+        g["cadenas"].add(o.cadena)
+        if float(o.precio) < g["precio_desde"]:
+            g.update(precio_desde=float(o.precio), cadena_mas_barata=o.cadena,
+                     unidad_medida=o.unidad_medida or None)
+        if not g["marca"] and o.marca:
+            g["marca"] = o.marca
+        if not g["ean"] and o.ean:
+            g["ean"] = o.ean
+
+    def _todas_las_palabras(clave: str) -> bool:
+        return all(t in clave for t in toks)
+
+    orden = sorted(grupos.items(), key=lambda kv: (
+        not _todas_las_palabras(kv[0]), -len(kv[1]["cadenas"]), kv[1]["precio_desde"]))
+    sugerencias = []
+    for _, g in orden[:15]:
+        cadenas = sorted(g.pop("cadenas"))
+        sugerencias.append({**g, "precio_desde": round(g["precio_desde"], 2),
+                            "cadenas": cadenas, "variantes": len(cadenas)})
+
+    # Un vacío por red caída no se guarda: el próximo intento puede andar.
+    if sugerencias or not res.fallidas:
+        if len(_cache_sugerencias) >= SUGERENCIAS_CACHE_MAX:
+            _cache_sugerencias.pop(next(iter(_cache_sugerencias)))
+        _cache_sugerencias[q_norm] = (ahora, sugerencias)
+    return sugerencias[:limite]
+
+
+def _sugerencias_sepa(q: str, limite: int = 8) -> list[dict]:
+    """
     Devuelve hasta `limite` nombres canónicos agrupados del SEPA que contengan `q`.
     Cada sugerencia tiene {"nombre": str, "variantes": int}.
     Lee el parquet row-group por row-group (max ~200k filas por parquet) — nunca
@@ -2710,30 +2809,30 @@ def buscar_productos(q: str = "", limite: int = 8):
     """
     q = q.strip()
     if len(q) < 2:
-        return {"sugerencias": []}
+        return []
 
     dia_hoy = datetime.now().weekday()
     if dia_hoy not in _cache:
-        return {"sugerencias": []}
+        return []
 
     _, prod_path, _ = _cache[dia_hoy]
     if not prod_path:
-        return {"sugerencias": []}
+        return []
 
     q_norm = normalizar(q)
     toks = [t for t in q_norm.split() if len(t) > 1]
     if not toks:
-        return {"sugerencias": []}
+        return []
 
     import json as _json
     try:
         paths_por_cadena = _json.loads(prod_path)
     except Exception:
-        return {"sugerencias": []}
+        return []
 
     parquet_paths = [p for p in paths_por_cadena.values() if os.path.exists(p)]
     if not parquet_paths:
-        return {"sugerencias": []}
+        return []
 
     try:
         # Fase 1: scan liviano — acumular descripciones únicas con frecuencia
@@ -2772,17 +2871,17 @@ def buscar_productos(q: str = "", limite: int = 8):
                 continue
 
         if not conteo:
-            return {"sugerencias": []}
+            return []
 
         # Fase 2: agrupar el pool y devolver nombres canónicos
         pool = sorted(conteo, key=lambda k: -conteo[k])[:POOL_MAXIMO]
         canonicos = _agrupar_en_canonicos(pool)[:limite]
 
-        return {"sugerencias": canonicos}
+        return canonicos
 
     except Exception as e:
         log.warning(f"buscar_productos error: {e}")
-        return {"sugerencias": []}
+        return []
 
 
 # ─────────────────────────────────────────────

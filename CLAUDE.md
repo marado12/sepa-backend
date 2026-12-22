@@ -110,6 +110,17 @@ leen la tabla: una tabla vieja deja de prometer descuentos en vez de inventarlos
 hace que `_analizar` no aplique la promo debajo de ese total. Hay que recargarla cada mes; los tests
 de integración usan una tabla fija (`PROMOS_FIJAS`) para no depender del mes.
 
+## Sugerencias de la canasta (22/12)
+
+`GET /api/buscar-productos` probaba solo el SEPA, que en Render no baja: las sugerencias salían
+siempre vacías. Ahora, si el SEPA no trae nada, `_sugerencias_online()` busca en las tiendas
+online (VTEX + Coto, 12 productos por cadena, timeouts de 3+5 s, sin reintentos) y agrupa por
+nombre normalizado: `nombre`, `marca`, `ean`, `precio_desde`, `cadena_mas_barata`, `cadenas`,
+`variantes` (= en cuántos súper está) y `unidad_medida`. La respuesta suma `fuente`
+(`sepa`|`online`). Caché en memoria por texto normalizado, 30 min, 300 entradas; un vacío por
+red caída no se guarda. Con `FUENTE_PRECIOS=sepa` no se consulta la fuente online.
+Test: `test_sugerencias.py`, en la CI.
+
 ## Variables de entorno
 
 | Variable | Default | Para qué |
@@ -143,7 +154,7 @@ GET    /api/canasta/default
 GET    /api/cadenas
 GET    /api/dias
 GET    /api/bancos?cadenas=
-GET    /api/buscar-productos?q=&limite=
+GET    /api/buscar-productos?q=&limite=     SEPA o, si no hay, tiendas online (22/12)
 POST   /api/comparar                       El endpoint principal
 GET    /api/precios-manuales
 POST   /api/precios-manuales
