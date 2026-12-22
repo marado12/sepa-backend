@@ -2200,6 +2200,31 @@ def _mejor_dia_semana(canasta, precios, promos, promos_sitio_usables, optimo,
     }
 
 
+def _elegir_dia(mejor_dia: dict | None, desde: datetime | None = None) -> dict | None:
+    """
+    22/12 (4ta vuelta): para "voy cualquier día", el día que conviene.
+
+    Es el `mejor` de `_mejor_dia_semana` con su fecha completa, así `comparar` puede
+    volver a calcular los totales con las promos vigentes ese día. None si no hay
+    mejor día (sin promos del usuario o ningún súper con toda la lista): ahí se
+    compara hoy, que da lo mismo que cualquier otro día.
+    """
+    if not mejor_dia or not mejor_dia.get("mejor"):
+        return None
+    m = mejor_dia["mejor"]
+    desde = desde or _ahora()
+    fecha = desde + timedelta(days=m["en_dias"])
+    return {
+        "dia": m["dia"],
+        "fecha": m["fecha"],
+        "fecha_iso": fecha.strftime("%Y-%m-%d"),
+        "en_dias": m["en_dias"],
+        "cadena": m["cadena"],
+        "total_final": m["total_final"],
+        "ahorro_vs_hoy": mejor_dia.get("ahorro_vs_hoy"),
+    }
+
+
 # ─────────────────────────────────────────────
 #  FICHAS POR SUPERMERCADO — el reemplazo del ranking
 #  (Bloque A paso 3 · claude/BLOQUE-A-PASO-3-FICHAS.md)
@@ -2513,6 +2538,9 @@ class ComparacionRequest(BaseModel):
     # para incluir solo las promos del banco+medio declarado.
     # Si está vacío y `promos` también está vacío → sin promos (el usuario omitió el paso).
     bancos_seleccionados: list[BancoSeleccionado] = []
+    # 22/12 (4ta vuelta): "voy cualquier día". La app elige el día de la semana en que
+    # la lista sale más barata con los bancos del usuario y compara ese día.
+    cualquier_dia: bool = False
 
 
 # ─────────────────────────────────────────────
@@ -3451,6 +3479,18 @@ async def comparar(req: ComparacionRequest):
     optimo["comparacion"] = _comparar_con_un_solo_super(optimo, resultado)
     mejor_dia    = _mejor_dia_semana(canasta, precios, promos, promos_sitio_usables, optimo)
 
+    # 22/12 (4ta vuelta): "voy cualquier día" → se compara el día que más conviene.
+    # Los precios son los mismos (los de hoy); cambian las promos de ese día.
+    dia_elegido = None
+    dia_precios = dia   # el día con que se pidieron los precios (caché del SEPA)
+    if req.cualquier_dia:
+        dia_elegido = _elegir_dia(mejor_dia)
+        if dia_elegido and dia_elegido["en_dias"] > 0:
+            dia_precios, dia = dia, dia_elegido["dia"]
+            resultado = _analizar(canasta, precios, _promos_vigentes(promos, dia_elegido["fecha_iso"]),
+                                  dia, promos_sitio_usables, dia_hoy=_ahora().weekday())
+            optimo["comparacion"] = _comparar_con_un_solo_super(optimo, resultado)
+
     # ── Fichas por supermercado (Bloque A paso 3) ──
     # Qué cadenas merecen ficha: las que se consultaron, no solo las que dieron
     # precio. Una cadena que está en tu radio y no tiene NADA de la canasta es
@@ -3473,7 +3513,7 @@ async def comparar(req: ComparacionRequest):
     elapsed = time.perf_counter() - t0
     log.info(f"/comparar completado en {elapsed:.1f}s")
 
-    fecha_datos = _cache.get(dia, (None, None, None))[2]   # "YYYY-MM-DD" o None
+    fecha_datos = _cache.get(dia_precios, (None, None, None))[2]   # "YYYY-MM-DD" o None
     online = meta_fuente.get("origen_precios") == "online"
 
     return {
@@ -3506,14 +3546,17 @@ async def comparar(req: ComparacionRequest):
         "optimo": optimo,
         # 22/12: el mejor día de los próximos 7 con las promos del usuario (None sin promos)
         "mejor_dia": mejor_dia,
+        # 22/12 (4ta vuelta): con `cualquier_dia`, el día que se eligió (None = hoy, da igual)
+        "cualquier_dia": req.cualquier_dia,
+        "dia_elegido": dia_elegido,
         # 22/12 (3ra vuelta): si las promos de los bancos vencieron, la app lo dice
         "promos_estado": _estado_promos(),
         "n_precios": len(precios),
         "fecha_datos": fecha_datos,   # cuándo se descargó el ZIP del SEPA
         # roadmap 0.2: True si estos precios NO son de hoy porque el SEPA falló
-        "datos_degradados": (dia in _degradado) and not online,
+        "datos_degradados": (dia_precios in _degradado) and not online,
         # Con precios online el aviso viene del resultado de la fuente, no del caché SEPA.
-        "aviso_datos": meta_fuente.get("aviso") if online else _aviso_datos(dia),
+        "aviso_datos": meta_fuente.get("aviso") if online else _aviso_datos(dia_precios),
     }
 
 
