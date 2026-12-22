@@ -1986,6 +1986,65 @@ def _comparar_con_un_solo_super(optimo: dict, resultado: dict) -> dict | None:
     }
 
 
+def _mejor_dia_semana(canasta, precios, promos, promos_sitio_usables, optimo,
+                      desde: datetime | None = None) -> dict | None:
+    """
+    ¿Qué día de la semana conviene ir? (22/12, "buscar el mejor día")
+
+    Recorre los próximos 7 días y, para cada uno, busca el súper con TODOS los
+    productos del óptimo que da el menor `total_final` con las promos del usuario
+    ese día. Usa los precios de esta misma consulta: los precios online son los de
+    hoy, lo único que cambia de un día a otro son las promos.
+
+    Cada día filtra las promos por su propia fecha: una promo que vence el 31/12 no
+    cuenta para el jueves 1/1.
+
+    Mismo criterio de comparación que `_comparar_con_un_solo_super`: solo compite un
+    súper con la cobertura completa del óptimo, así un súper al que le faltan
+    productos no gana por tener menos.
+
+    Devuelve None si el usuario no tiene promos manuales (todos los días darían lo mismo) o si
+    ningún súper tiene todos los productos.
+    """
+    # Las promos del sitio no dependen del día: sin promos manuales, la semana es pareja.
+    if not promos:
+        return None
+    n_items = sum(1 for i in optimo["items"] if i["ok"])
+    if n_items == 0:
+        return None
+    desde = desde or datetime.now()
+    dias = []
+    for i in range(7):
+        fecha = desde + timedelta(days=i)
+        dia = fecha.weekday()
+        promos_dia = _promos_vigentes(promos, fecha.strftime("%Y-%m-%d"))
+        res = _analizar(canasta, precios, promos_dia, dia, promos_sitio_usables)
+        completos = [(c, d) for c, d in res.items() if d["n_encontrados"] == n_items]
+        fila = {"dia": dia, "fecha": fecha.strftime("%d/%m"), "en_dias": i, "cadena": None}
+        if completos:
+            cadena, d = min(completos, key=lambda x: (x[1]["total_final"], x[0]))
+            fila.update({
+                "cadena": cadena,
+                "total_base": d["total_base"],
+                "reintegro": d["reintegro"],
+                "total_final": d["total_final"],
+                "mejor_promo": d["mejor_promo"],
+            })
+        dias.append(fila)
+    validos = [f for f in dias if f["cadena"]]
+    if not validos:
+        return None
+    # A igual total gana el día más cercano.
+    mejor = min(validos, key=lambda f: (f["total_final"], f["en_dias"]))
+    hoy = dias[0] if dias[0]["cadena"] else None
+    return {
+        "dias": dias,
+        "mejor": mejor,
+        # > 0: esperar a `mejor` ahorra esto frente a ir hoy al mejor súper de hoy.
+        "ahorro_vs_hoy": round(hoy["total_final"] - mejor["total_final"], 2) if hoy else None,
+    }
+
+
 # ─────────────────────────────────────────────
 #  FICHAS POR SUPERMERCADO — el reemplazo del ranking
 #  (Bloque A paso 3 · claude/BLOQUE-A-PASO-3-FICHAS.md)
@@ -3210,6 +3269,7 @@ async def comparar(req: ComparacionRequest):
     resultado    = _analizar(canasta, precios, promos, dia, promos_sitio_usables)
     optimo       = _canasta_optima(canasta, precios)
     optimo["comparacion"] = _comparar_con_un_solo_super(optimo, resultado)
+    mejor_dia    = _mejor_dia_semana(canasta, precios, promos, promos_sitio_usables, optimo)
 
     # ── Fichas por supermercado (Bloque A paso 3) ──
     # Qué cadenas merecen ficha: las que se consultaron, no solo las que dieron
@@ -3264,6 +3324,8 @@ async def comparar(req: ComparacionRequest):
             for c, d in ranking
         ],
         "optimo": optimo,
+        # 22/12: el mejor día de los próximos 7 con las promos del usuario (None sin promos)
+        "mejor_dia": mejor_dia,
         "n_precios": len(precios),
         "fecha_datos": fecha_datos,   # cuándo se descargó el ZIP del SEPA
         # roadmap 0.2: True si estos precios NO son de hoy porque el SEPA falló

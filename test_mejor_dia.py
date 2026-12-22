@@ -1,0 +1,93 @@
+"""
+22/12: "buscar el mejor día de la semana" con los bancos del usuario. Sin red.
+
+POR QUÉ EXISTE.
+Debajo de cada día la app mostraba cuántas promos había, de todos los bancos. El
+usuario quiere saber qué día y en qué súper le sale más barata SU lista con SUS
+bancos. `_mejor_dia_semana` recorre los próximos 7 días con los precios de la
+consulta y las promos de cada día.
+"""
+import sys
+from datetime import datetime
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from tests import cache_temporal
+cache_temporal.fijar()    # antes de importar main
+import main
+
+# Martes 22/12/2026 (weekday 1).
+MARTES = datetime(2026, 12, 22, 10, 0)
+
+
+def _escenario():
+    canasta = [{"nombre": "A", "cantidad": 1, "unidad": "unidad"},
+               {"nombre": "B", "cantidad": 1, "unidad": "unidad"}]
+    e = lambda p: {"precio_min": p, "precio_por_100u": None}
+    precios = {("Día", "A"): e(1000.0), ("Día", "B"): e(1000.0),
+               ("Coto", "A"): e(1100.0), ("Coto", "B"): e(1000.0)}
+    return canasta, precios
+
+
+def _calcular(promos, desde=MARTES):
+    canasta, precios = _escenario()
+    opt = main._canasta_optima(canasta, precios)
+    return main._mejor_dia_semana(canasta, precios, promos, None, opt, desde=desde)
+
+
+def test_sin_promos_no_hay_mejor_dia():
+    assert _calcular([]) is None
+
+
+def test_gana_el_dia_de_la_promo():
+    # Jueves (3): 25% en Coto. El resto de la semana gana Día (2000).
+    promo = [{"nombre": "Coto jueves 25%", "banco": "X", "descuento_pct": 25, "tope_reintegro": 0,
+              "cadenas_aplica": ["Coto"], "dias_semana": [3], "vigente_hasta": "2026-12-31"}]
+    r = _calcular(promo)
+    assert len(r["dias"]) == 7
+    assert r["dias"][0]["dia"] == 1 and r["dias"][0]["cadena"] == "Día"
+    m = r["mejor"]
+    assert (m["dia"], m["cadena"], m["total_final"], m["fecha"]) == (3, "Coto", 1575.0, "24/12"), m
+    assert r["ahorro_vs_hoy"] == 425.0
+
+
+def test_una_promo_vencida_ese_dia_no_cuenta():
+    # Desde el martes 29/12 el jueves es 31/12, y la promo vence el 30/12.
+    promo = [{"nombre": "Coto jueves 25%", "banco": "X", "descuento_pct": 25, "tope_reintegro": 0,
+              "cadenas_aplica": ["Coto"], "dias_semana": [3], "vigente_hasta": "2026-12-30"}]
+    r = _calcular(promo, desde=datetime(2026, 12, 29, 10, 0))
+    jueves = [f for f in r["dias"] if f["dia"] == 3][0]
+    assert jueves["fecha"] == "31/12" and jueves["cadena"] == "Día", jueves
+    assert r["ahorro_vs_hoy"] == 0.0
+
+
+def test_a_igual_total_gana_el_dia_mas_cercano():
+    promo = [{"nombre": "todos los días", "banco": "X", "descuento_pct": 10, "tope_reintegro": 0,
+              "cadenas_aplica": ["Día"], "dias_semana": [], "vigente_hasta": "2026-12-31"}]
+    r = _calcular(promo)
+    assert r["mejor"]["en_dias"] == 0 and r["ahorro_vs_hoy"] == 0.0
+
+
+def test_un_super_incompleto_no_gana():
+    canasta, precios = _escenario()
+    precios[("Vea", "A")] = {"precio_min": 100.0, "precio_por_100u": None}   # le falta B
+    promo = [{"nombre": "Vea 50%", "banco": "X", "descuento_pct": 50, "tope_reintegro": 0,
+              "cadenas_aplica": ["Vea"], "dias_semana": [], "vigente_hasta": "2026-12-31"}]
+    opt = main._canasta_optima(canasta, precios)
+    r = main._mejor_dia_semana(canasta, precios, promo, None, opt, desde=MARTES)
+    # A Vea le falta B: aunque con el 50% sea "más barato", no compite.
+    assert r and all(f["cadena"] in ("Día", "Coto") for f in r["dias"]), r
+
+
+if __name__ == "__main__":
+    import logging
+    logging.disable(logging.INFO)
+    fallos = 0
+    for nombre, fn in sorted(globals().items()):
+        if nombre.startswith("test_") and callable(fn):
+            try:
+                fn(); print(f"  PASS  {nombre}")
+            except Exception as e:
+                fallos += 1; print(f"  FAIL  {nombre}: {type(e).__name__}: {e}")
+    print(f"\n{'TODO OK' if not fallos else str(fallos)+' FALLOS'}")
+    raise SystemExit(1 if fallos else 0)
