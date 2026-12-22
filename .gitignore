@@ -8,3 +8,6 @@ __pycache__/
 # Snapshots del catálogo: se regeneran todos los días y pesan.
 # El repo no es el lugar donde viven; van a un object store o a un Release asset.
 data/snapshots/
+
+# Prueba de La Anónima desde la PC (scripts/la_anonima_reconocer.py)
+salida_la_anonima/

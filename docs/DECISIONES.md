@@ -102,6 +102,7 @@ Sirve para retomar el proyecto sin tener que reconstruir las conversaciones.
 **Cadenas y bancos (22/12)**
 - En Junín el catálogo de sucursales solo tiene Día, Vea y Chango Más cerca.
 - **La Anónima** no está y por ahora no se puede sumar: su tienda online no es VTEX (plataforma propia) y le contesta "403 Forbidden" a un navegador en la nube, así que lo más probable es que también rechace a Render. Sin ver el sitio no se puede armar la fuente de precios. Alternativas: los precios del SEPA (que la incluye, pero hoy Render no lo puede bajar) o probar desde una PC con IP de casa.
+- **La Anónima, prueba desde la PC (22/12):** Santiago no quiere usar el SEPA. Rama `claude/la-anonima-prueba-pc`: `scripts/la_anonima_reconocer.py` (solo stdlib) pide unas pocas páginas del sitio desde una IP de casa y las guarda en `salida_la_anonima/` (fuera del repo) junto con sus términos. Con eso se decide si se puede armar la carga de precios y cómo; antes, leer los términos. Diarco también tiene local en Junín, pero no publica precios online.
 - **Jumbo y Disco** tienen precios, pero no están en `data/sucursales.csv`, así que nunca se consultan (`INCLUIR_CADENAS_SIN_GEO=0`). Para sumarlos hace falta el parquet de sucursales del SEPA (`scripts/generar_sucursales.py`). En Junín no hay.
 - Bancos sumados el 22/12: Hipotecario y Comafi (ven las promos de MODO), Tarjeta Cencosud y Brubank (sin promo confirmada en diciembre: se cargan en `data/promos.json` cuando haya).
 
