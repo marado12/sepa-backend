@@ -87,3 +87,32 @@ Sirve para retomar el proyecto sin tener que reconstruir las conversaciones.
 - Workflow "probe catálogo" desactivado por GitHub el 19/12 (60 días sin actividad).
 - Cold start de Render free (el primer pedido tarda).
 - Nada de esto se probó en un celular real con cámara ni contra todas las tiendas en vivo.
+
+## 4. Seguridad, clonado y monetización (revisión del 22/12)
+
+Solo análisis, sin cambios de código. Revisado sobre `main` (back 2fd21cf, front 68988d8).
+
+**Seguridad (visto en el código)**
+- Sin claves en los repos ni en el bundle del front: solo está la URL de la API. `ADMIN_TOKEN` se compara con `secrets.compare_digest`.
+- **Riesgo principal:** `/api/comparar` está abierto y sin topes: la canasta no tiene límite de productos, `radio_km` no tiene máximo, no hay límite de pedidos por IP y las búsquedas online no se guardan en caché. Cada producto consulta 6 a 8 tiendas. Alguien puede tumbar Render free o hacer que las cadenas bloqueen la IP de Render para todos. `/api/buscar-productos` (16 hilos) y `/api/producto-por-ean` también están abiertos. Arreglo sugerido antes de compartir la app: tope de productos y de radio, límite por IP y caché corto por búsqueda.
+- CORS acepta cualquier origen (`allow_origins=["*"]`): otro sitio puede usar la API desde el navegador de sus visitantes. Restringir al dominio propio es barato (no frena scripts de servidor).
+- Rutas de diagnóstico y `/outliers` abiertas: riesgo bajo (lista fija de destinos, sin SSRF).
+- Los logos de bancos se piden al servicio de íconos de Google desde el navegador del usuario: Google ve la IP y los dominios pedidos.
+
+**Clonado**
+- Los dos repos son **públicos**: se copian en minutos, promos incluidas, y un clon podría usar este backend.
+- Lo que protege de verdad: promos curadas al día, marca y velocidad de mejora. Pasar los repos a privados es decisión de Santiago (no se tocó).
+
+**Críticas nuevas**
+- No hay métricas de uso: no se sabe si alguien la usa ni qué falla.
+- El precio online de cada cadena puede no ser el de la góndola de la sucursal cercana (inferido, sin verificar).
+- Depende de consultar los sitios de las cadenas: pueden cortarlo o sus condiciones pueden no permitirlo.
+- Usa ubicación: para publicarla hace falta una política de privacidad.
+- Dominio `vercel.app` y dos nombres (Supercomparador / superahorro).
+
+**Monetización**
+- Para empezar: **referidos de bancos y billeteras** ("con X ahorrarías $Y por mes"), marcados como publicidad para no perder neutralidad. Pide tráfico y acuerdos.
+- Publicidad: paga poco en Argentina y empeora la app.
+- Versión paga: difícil que alguien pague por esto.
+- Datos agregados o productos destacados: piden mucho tráfico y tienen dudas legales por el origen de los precios.
+- Antes de cobrar: sumar usuarios y una medición simple de uso.
