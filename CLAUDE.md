@@ -24,6 +24,7 @@ python test_fuentes.py
 python test_sucursales.py
 python test_precios_vtex.py
 python test_promos_sitio.py
+python test_medios_pago.py
 python test_integracion_fuentes.py
 python test_snapshot_catalogo.py     # ✏️ está en el CI (tests.yml): son 15 comandos fijos, sin pytest
 
@@ -48,6 +49,7 @@ de sucursales tenga Vea a ~1,5 km de Junín (regresión del problema abierto #2)
 | `precios_vtex.py` | Matching y traducción a la forma que consume el optimizador. `UMBRAL_MATCH = 0.45`. |
 | `sucursales.py` | `cadenas_cerca(lat, lon, radio)`. **stdlib puro, sin pandas — el CI lo verifica.** Existe para sobrevivir a que el pipeline de parquet esté roto. No le agregues imports pesados. |
 | `promos_sitio.py` | Parseo de promos bancarias desde los Teasers. |
+| `medios_pago.py` | Qué promos puede usar el usuario según banco, débito/crédito/dinero en cuenta y marca; las de MODO valen para cualquier banco adherido (`BANCOS_MODO` en main.py). Solo stdlib. |
 | `outliers.py` | Detección de precios anómalos. |
 | `data/sucursales.csv` | 2.162 sucursales con lat/lon. El catálogo congelado. |
 | `tests/fixtures/*.json` | **Respuestas reales** de las 5 cadenas. Usalas: las fixtures inventadas son las que dejaron pasar el bug de los Teasers. |
