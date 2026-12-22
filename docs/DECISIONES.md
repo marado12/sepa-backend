@@ -32,6 +32,7 @@ Sirve para retomar el proyecto sin tener que reconstruir las conversaciones.
 | 16 | back #11 · front #17 | "Cualquier día": la app elige el día con más descuento para tu lista y compara ese día. Se sacó el "hasta X%" debajo de cada día. Varias tarjetas del mismo tipo por banco (ej. Visa y Mastercard de crédito). |
 | 17 | front #18 · back #12 | Bancos y billeteras con su miniatura oficial: el ícono del sitio de cada uno, pedido por dominio al servicio de íconos de Google. ICBC, Credicoop y Personal Pay no publican ícono y siguen con siglas. Súper sin cambios (siglas). |
 | 18 | back y front `claude/mejor-dia-todos-los-super` (sin PR) | "Mejor día" mira todos los súper: cada día, la compra más barata posible en un súper o repartida en dos, cada parte con la mejor promo del usuario. El chip "Mejor día" va primero en "¿Cuándo vas a ir?" y el bloque sube al tope de resultados. |
+| 19 | front #20 · back #16 | Se sacó el campo Marca del alta. La marca sale solo del producto elegido (sugerencia o escáner); lo escrito a mano o "Cualquier…" se compara de cualquier marca. |
 
 ## 2. Decisiones (y por qué)
 
@@ -55,6 +56,7 @@ Sirve para retomar el proyecto sin tener que reconstruir las conversaciones.
 **Producto y pantalla**
 - Sin cuenta de usuario: lista y bancos se guardan en el navegador (localStorage).
 - Solo comparar cerca (GPS). Sin selector de provincia.
+- Marca: con las sugerencias, el producto elegido ya trae su marca y el campo Marca perdió sentido. Se pensó dejarlo detrás de un "Elegir marca" opcional para lo genérico, pero **el 22/12 Santiago prefirió sacarlo del todo**. El back sigue aceptando `marcas_aceptadas` y el front lo manda solo con la marca del producto elegido.
 - Logos de súper: **insignias propias** (siglas y color), no logos oficiales.
 - Logos de bancos: primero insignias propias; **el 22/12 Santiago decidió usar las miniaturas oficiales** sabiendo el riesgo (son marcas de terceros; si la app se hace pública, revisar permisos). Se usa el ícono que cada banco publica en su sitio, sin guardar imágenes en el repo: la tabla de dominios está en `src/components/Insignias.jsx` del front. Si no carga, siglas.
 - Nada copiado de SuperFacil (se usó solo como referencia de funciones).
