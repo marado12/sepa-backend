@@ -145,99 +145,74 @@ CANASTA_DEFAULT = [
     {"nombre": "Gaseosa cola",     "cantidad": 3, "unidad": "litro",  "categoria": "Bebidas",    "palabras_clave": ["gaseosa cola"]},
 ]
 
+# ✏️ 22/12: tabla rehecha con las promos de DICIEMBRE 2026 que confirmaron las fuentes de abajo.
+# La de mayo tenía promos que ya no existen (BNA 30% los miércoles en Carrefour, Coto 30% con
+# Cuenta DNI, etc.) y la app las descontaba igual. Ahora cada promo trae `vigente_hasta`: pasada
+# esa fecha `_promos_vigentes` la saca sola, y una tabla vieja deja de prometer descuentos en vez
+# de inventarlos. `compra_minima`: debajo de ese total la promo no aplica (`_analizar`).
+# Si dos fuentes no coinciden, va el dato más exigente (la app nunca promete de más).
+# Fuentes (leídas el 21-22/12/2026):
+#   Banco Nación: 0221.com.ar, "Todos los descuentos que ofrece Banco Nación ... mes de las Fiestas" (04/12)
+#   Cuenta DNI:   calcularsueldo.com.ar, "Supermercados con Cuenta DNI en diciembre 2026"
+#   Carrefour:    calcularsueldo.com.ar, "Carrefour diciembre 2026: descuentos y promociones, día por día"
+#   Supervielle:  lanacion.com.ar, "Navidad 2026: todas las promociones ..." (19/12)
+# Bancos del catálogo sin promo confirmada en estas cadenas en diciembre (Galicia, Macro, BBVA,
+# Santander, Ualá, Personal Pay, Naranja X): sin promos, en vez de con las de mayo.
+_FIN_DIC_2026 = "2026-12-31"
+
 PROMOS_DEFAULT = [
-    # ── Banco Nación (MODO / QR con tarjeta de crédito) ─────────────────────
-    {"nombre": "BNA 30% Miércoles Carrefour",  "banco": "Banco Nación", "medio": "credito",
-     "descuento_pct": 30.0, "tope_reintegro": 12000.0,
-     "cadenas_aplica": ["Carrefour"],                     "dias_semana": [2]},
-    {"nombre": "BNA 30% Miércoles Chango Más", "banco": "Banco Nación", "medio": "credito",
-     "descuento_pct": 30.0, "tope_reintegro": 12000.0,
-     "cadenas_aplica": ["Chango Más"],                    "dias_semana": [2]},
-    {"nombre": "BNA 20% Lunes Chango Más",     "banco": "Banco Nación", "medio": "credito",
-     "descuento_pct": 20.0, "tope_reintegro": 25000.0,
-     "cadenas_aplica": ["Chango Más"],                    "dias_semana": [0]},
-    {"nombre": "BNA 20% Martes Coto",          "banco": "Banco Nación", "medio": "credito",
-     "descuento_pct": 20.0, "tope_reintegro": 25000.0,
-     "cadenas_aplica": ["Coto"],                          "dias_semana": [1]},
-    {"nombre": "BNA 20% Viernes-Sáb Disco/Vea/Jumbo", "banco": "Banco Nación", "medio": "credito",
-     "descuento_pct": 20.0, "tope_reintegro": 25000.0,
-     "cadenas_aplica": ["Disco", "Vea", "Jumbo"],         "dias_semana": [4, 5]},
-    {"nombre": "BNA 20% Viernes-Sáb Día",      "banco": "Banco Nación", "medio": "credito",
-     "descuento_pct": 20.0, "tope_reintegro": 20000.0,
-     "cadenas_aplica": ["Día"],                           "dias_semana": [4, 5]},
-    {"nombre": "BNA 5% Miércoles Día",         "banco": "Banco Nación", "medio": "credito",
-     "descuento_pct": 5.0,  "tope_reintegro": 5000.0,
-     "cadenas_aplica": ["Día"],                           "dias_semana": [2]},
-
-    # ── Banco Provincia — Cuenta DNI (débito / saldo en cuenta) ─────────────
-    {"nombre": "CuentaDNI 10% Lunes Día",       "banco": "Banco Provincia", "medio": "debito",
-     "descuento_pct": 10.0, "tope_reintegro": 0.0,
-     "cadenas_aplica": ["Día"],                           "dias_semana": [0]},
-    {"nombre": "CuentaDNI 10% Miércoles Carrefour", "banco": "Banco Provincia", "medio": "debito",
-     "descuento_pct": 10.0, "tope_reintegro": 0.0,
-     "cadenas_aplica": ["Carrefour"],                     "dias_semana": [2]},
-    {"nombre": "CuentaDNI 20% Jueves Chango Más",   "banco": "Banco Provincia", "medio": "debito",
-     "descuento_pct": 20.0, "tope_reintegro": 0.0,
-     "cadenas_aplica": ["Chango Más"],                    "dias_semana": [3]},
-    {"nombre": "CuentaDNI 30% Jueves Coto (NFC)",   "banco": "Banco Provincia", "medio": "debito",
-     "descuento_pct": 30.0, "tope_reintegro": 0.0,
-     "cadenas_aplica": ["Coto"],                          "dias_semana": [3]},
-
-    # ── Banco Supervielle ────────────────────────────────────────────────────
-    {"nombre": "Supervielle 20% Martes Cencosud+ChangoMás", "banco": "Banco Supervielle", "medio": "debito",
-     "descuento_pct": 20.0, "tope_reintegro": 25000.0,
-     "cadenas_aplica": ["Jumbo", "Disco", "Vea", "Chango Más"], "dias_semana": [1]},
-
-    # ── Banco Galicia ────────────────────────────────────────────────────────
-    {"nombre": "Galicia 12 cuotas s/i Cencosud", "banco": "Banco Galicia", "medio": "credito",
-     "descuento_pct": 0.0,  "tope_reintegro": 0.0,
-     "cadenas_aplica": ["Jumbo", "Disco", "Vea"],         "dias_semana": [],
-     "cuotas_sin_interes": 12},
-
-    # ── Mercado Pago (QR) ────────────────────────────────────────────────────
-    {"nombre": "MercadoPago 25% QR Carrefour/Coto/Día/Vea/Chango Más", "banco": "Mercado Pago", "medio": "billetera",
+    # ── Banco Nación (BNA+ / MODO) ───────────────────────────────────────────
+    {"nombre": "BNA 20% Lunes Chango Más (mín. $75.000)", "banco": "Banco Nación", "medio": "credito",
+     "descuento_pct": 20.0, "tope_reintegro": 25000.0, "compra_minima": 75000.0,
+     "cadenas_aplica": ["Chango Más"], "dias_semana": [0], "vigente_hasta": _FIN_DIC_2026},
+    {"nombre": "BNA 25% Martes Coto (QR)",               "banco": "Banco Nación", "medio": "credito",
      "descuento_pct": 25.0, "tope_reintegro": 0.0,
-     "cadenas_aplica": ["Carrefour", "Coto", "Día", "Vea", "Chango Más"], "dias_semana": []},
+     "cadenas_aplica": ["Coto"], "dias_semana": [1], "vigente_hasta": _FIN_DIC_2026},
+    {"nombre": "BNA 20% Viernes Vea (mín. $100.000)",    "banco": "Banco Nación", "medio": "credito",
+     "descuento_pct": 20.0, "tope_reintegro": 25000.0, "compra_minima": 100000.0,
+     "cadenas_aplica": ["Vea"], "dias_semana": [4], "vigente_hasta": _FIN_DIC_2026},
+    {"nombre": "BNA 20% Vie-Sáb Disco (mín. $100.000)",  "banco": "Banco Nación", "medio": "credito",
+     "descuento_pct": 20.0, "tope_reintegro": 25000.0, "compra_minima": 100000.0,
+     "cadenas_aplica": ["Disco"], "dias_semana": [4, 5], "vigente_hasta": _FIN_DIC_2026},
+    {"nombre": "BNA 20% Vie-Sáb Día (mín. $35.000)",     "banco": "Banco Nación", "medio": "credito",
+     "descuento_pct": 20.0, "tope_reintegro": 20000.0, "compra_minima": 35000.0,
+     "cadenas_aplica": ["Día"], "dias_semana": [4, 5], "vigente_hasta": _FIN_DIC_2026},
 
-     # ── Banco Macro ──────────────────────────────────────────────────────────
-    {"nombre": "Macro 25% Martes Carrefour", "banco": "Banco Macro", "medio": "credito",
-     "descuento_pct": 25.0, "tope_reintegro": 15000.0,
-     "cadenas_aplica": ["Carrefour"], "dias_semana": [1]},
-    {"nombre": "Macro 20% Jueves Cencosud", "banco": "Banco Macro", "medio": "credito",
-     "descuento_pct": 20.0, "tope_reintegro": 20000.0,
-     "cadenas_aplica": ["Jumbo", "Disco", "Vea"], "dias_semana": [3]},
+    # ── Banco Provincia — Cuenta DNI (dinero en cuenta / NFC débito) ─────────
+    {"nombre": "CuentaDNI 10% Lunes Día",                "banco": "Banco Provincia", "medio": "debito",
+     "descuento_pct": 10.0, "tope_reintegro": 0.0,
+     "cadenas_aplica": ["Día"], "dias_semana": [0], "vigente_hasta": _FIN_DIC_2026},
+    # Una fuente dice compra mínima $15.000 y otra $20.000: va $20.000.
+    {"nombre": "CuentaDNI 10% Miércoles Carrefour (mín. $20.000)", "banco": "Banco Provincia", "medio": "debito",
+     "descuento_pct": 10.0, "tope_reintegro": 0.0, "compra_minima": 20000.0,
+     "cadenas_aplica": ["Carrefour"], "dias_semana": [2], "vigente_hasta": _FIN_DIC_2026},
+    {"nombre": "CuentaDNI 20% Jueves Chango Más",        "banco": "Banco Provincia", "medio": "debito",
+     "descuento_pct": 20.0, "tope_reintegro": 0.0,
+     "cadenas_aplica": ["Chango Más"], "dias_semana": [3], "vigente_hasta": _FIN_DIC_2026},
+    {"nombre": "CuentaDNI 20% Jueves Coto (NFC débito Visa)", "banco": "Banco Provincia", "medio": "debito",
+     "descuento_pct": 20.0, "tope_reintegro": 0.0,
+     "cadenas_aplica": ["Coto"], "dias_semana": [3], "vigente_hasta": _FIN_DIC_2026},
 
-    # ── BBVA ─────────────────────────────────────────────────────────────────
-    {"nombre": "BBVA 20% Viernes Carrefour", "banco": "BBVA", "medio": "credito",
-     "descuento_pct": 20.0, "tope_reintegro": 15000.0,
-     "cadenas_aplica": ["Carrefour"], "dias_semana": [4]},
-    {"nombre": "BBVA 15% Miércoles Coto", "banco": "BBVA", "medio": "debito",
-     "descuento_pct": 15.0, "tope_reintegro": 10000.0,
-     "cadenas_aplica": ["Coto"], "dias_semana": [2]},
+    # ── Mercado Pago ─────────────────────────────────────────────────────────
+    {"nombre": "Mercado Pago 15% Jueves Carrefour",      "banco": "Mercado Pago", "medio": "billetera",
+     "descuento_pct": 15.0, "tope_reintegro": 0.0,
+     "cadenas_aplica": ["Carrefour"], "dias_semana": [3], "vigente_hasta": _FIN_DIC_2026},
 
-    # ── Banco Santander ───────────────────────────────────────────────────────
-    {"nombre": "Santander 20% Lunes Carrefour", "banco": "Banco Santander", "medio": "credito",
-     "descuento_pct": 20.0, "tope_reintegro": 12000.0,
-     "cadenas_aplica": ["Carrefour"], "dias_semana": [0]},
-
-    # ── Ualá ─────────────────────────────────────────────────────────────────
-    {"nombre": "Ualá 20% QR supermercados", "banco": "Ualá", "medio": "billetera",
-     "descuento_pct": 20.0, "tope_reintegro": 3000.0,
-     "cadenas_aplica": ["Carrefour", "Día", "Chango Más"], "dias_semana": []},
-
-    # ── Personal Pay ──────────────────────────────────────────────────────────
-    {"nombre": "Personal Pay 15% QR", "banco": "Personal Pay", "medio": "billetera",
-     "descuento_pct": 15.0, "tope_reintegro": 4000.0,
-     "cadenas_aplica": ["Carrefour", "Jumbo", "Disco"], "dias_semana": []},
-
-    # ── Naranja X ─────────────────────────────────────────────────────────────
-    {"nombre": "Naranja X 30% Miércoles", "banco": "Naranja X", "medio": "billetera",
-     "descuento_pct": 30.0, "tope_reintegro": 8000.0,
-     "cadenas_aplica": ["Carrefour", "Coto", "Día"], "dias_semana": [2]},
-    {"nombre": "Naranja X 15% resto de días", "banco": "Naranja X", "medio": "credito",
-     "descuento_pct": 15.0, "tope_reintegro": 4000.0,
-     "cadenas_aplica": ["Carrefour", "Coto", "Día"], "dias_semana": []},
+    # ── Banco Supervielle (solo cuotas) ──────────────────────────────────────
+    {"nombre": "Supervielle 3 cuotas s/i Cencosud y Chango Más", "banco": "Banco Supervielle", "medio": "credito",
+     "descuento_pct": 0.0, "tope_reintegro": 0.0,
+     "cadenas_aplica": ["Jumbo", "Disco", "Vea", "Chango Más"], "dias_semana": [],
+     "cuotas_sin_interes": 3, "vigente_hasta": _FIN_DIC_2026},
 ]
+
+
+def _promos_vigentes(promos: list, hoy: str | None = None) -> list:
+    """
+    Las promos con `vigente_hasta` mayor o igual a hoy (YYYY-MM-DD), más las que no traen fecha.
+    Una promo vencida se descuenta de un total como si existiera: es peor que no tener ninguna.
+    """
+    hoy = hoy or _hoy()
+    return [p for p in promos if not p.get("vigente_hasta") or p["vigente_hasta"] >= hoy]
 
 # Catálogo de bancos/billeteras disponibles para la pantalla de selección del usuario.
 # "medios" indica qué tipo de pago tienen las promos de ese banco:
@@ -265,7 +240,7 @@ BANCOS_CATALOGO = [
         "id": "Banco Galicia",
         "label": "Banco Galicia",
         "medios": ["credito"],
-        "nota": "12 cuotas sin interés en Cencosud (Jumbo, Disco, Vea)",
+        "nota": "Sin promo confirmada en estas cadenas para diciembre 2026",
         "cadenas_principales": ["Jumbo", "Disco", "Vea"],
     },
     {
@@ -293,7 +268,7 @@ BANCOS_CATALOGO = [
         "id": "Banco Supervielle",
         "label": "Banco Supervielle",
         "medios": ["debito"],
-        "nota": "Solo jubilados con haberes en Supervielle",
+        "nota": "3 cuotas sin interés en Jumbo, Disco, Vea y Chango Más (diciembre 2026)",
         "cadenas_principales": ["Jumbo", "Disco", "Vea", "Chango Más"],
     },
     # ── Billeteras virtuales ──────────────────────────────────────────────────
@@ -1897,6 +1872,8 @@ def _analizar(canasta, precios, promos, dia, promos_sitio_por_cadena=None):
                     mejor_cuotas = cuotas
                     mejor_promo = pr["nombre"]
                 continue
+            if total < pr.get("compra_minima", 0):
+                continue    # 22/12: debajo de la compra mínima la promo no aplica
             r = total * (pr["descuento_pct"] / 100)
             if pr.get("tope_reintegro", 0) > 0:
                 r = min(r, pr["tope_reintegro"])
@@ -1969,6 +1946,43 @@ def _canasta_optima(canasta, precios):
                            "cadena": None, "precio_unit": None, "precio_por_100u": None,
                            "subtotal": 0, "ahorro": 0, "precios_por_cadena": {}, "ok": False})
     return {"items": items, "total_optimo": round(total_optimo, 2), "cadenas_usadas": cadenas_usadas}
+
+
+def _comparar_con_un_solo_super(optimo: dict, resultado: dict) -> dict | None:
+    """
+    ¿Conviene dividir la compra? (22/12)
+
+    El óptimo reparte cada producto en el súper más barato, SIN promos bancarias.
+    Mostrado solo, no dice si vale la pena ir a varios súper: un único súper con
+    la promo del usuario puede salir menos. Esto compara contra el mejor súper que
+    tiene TODOS los productos que el óptimo encontró, con su `total_final` (con
+    promo) de `_analizar`.
+
+    Solo compite un súper con la misma cobertura que el óptimo: comparar contra
+    uno al que le faltan productos premia al que menos tiene (el bug del ranking,
+    ver el bloque de fichas). Si ninguno los tiene todos, devuelve None.
+
+    Un súper con todos los productos del óptimo no puede tener otros (el óptimo
+    ya tomó cualquier producto que alguna cadena tenga), así que su `total_base`
+    es la suma de esas mismas filas y los dos totales son comparables.
+    """
+    n_items = sum(1 for i in optimo["items"] if i["ok"])
+    if n_items == 0:
+        return None
+    completos = [(c, d) for c, d in resultado.items() if d["n_encontrados"] == n_items]
+    if not completos:
+        return None
+    cadena, d = min(completos, key=lambda x: x[1]["total_final"])
+    diferencia = round(d["total_final"] - optimo["total_optimo"], 2)
+    return {
+        "cadena": cadena,
+        "total_final": d["total_final"],
+        "reintegro": d["reintegro"],
+        "mejor_promo": d["mejor_promo"],
+        # > 0: dividir la compra ahorra esto. <= 0: conviene comprar todo en `cadena`.
+        "ahorro_dividiendo": diferencia,
+        "conviene_dividir": diferencia > 0 and len(optimo["cadenas_usadas"]) > 1,
+    }
 
 
 # ─────────────────────────────────────────────
@@ -2245,6 +2259,7 @@ class ProductoItem(BaseModel):
     marcas_aceptadas: list[str] = []
     cantidad_texto: str = ""
     cantidad_pack: Optional[int] = None  # para packs: cuántas unidades internas (ej: 12 para "huevos x12")
+    ean: str = ""                        # 22/12: código de barras escaneado; si una cadena lo tiene, gana
 
 class PromoItem(BaseModel):
     nombre: str
@@ -2255,6 +2270,7 @@ class PromoItem(BaseModel):
     cadenas_aplica: list[str] = []
     dias_semana: list[int] = []
     cuotas_sin_interes: int = 0  # 0 = no aplica cuotas
+    compra_minima: float = 0.0   # 22/12: debajo de este total no aplica
 
 class BancoSeleccionado(BaseModel):
     banco_id: str           # coincide con BANCOS_CATALOGO[*].id
@@ -2403,14 +2419,14 @@ async def refresh_sepa(background_tasks: BackgroundTasks):
 
 @app.get("/api/canasta/default")
 def get_canasta_default():
-    return {"canasta": CANASTA_DEFAULT, "promos": PROMOS_DEFAULT}
+    return {"canasta": CANASTA_DEFAULT, "promos": _promos_vigentes(PROMOS_DEFAULT)}
 
 
 
 @app.get("/api/bancos")
 def get_bancos(cadenas: str = ""):
     """
-    Devuelve el catálogo de bancos/billeteras con promos activas en mayo 2026.
+    Devuelve el catálogo de bancos/billeteras con sus promos vigentes (ver PROMOS_DEFAULT).
     Parámetro opcional `cadenas` (lista separada por coma): si se provee, filtra
     solo los bancos que tienen al menos una promo para alguna de esas cadenas.
 
@@ -2437,8 +2453,9 @@ def get_bancos(cadenas: str = ""):
                 "cadenas_aplica": p.get("cadenas_aplica", []),
                 "medio": p.get("medio", "cualquiera"),
                 "cuotas_sin_interes": p.get("cuotas_sin_interes", 0),
+                "compra_minima": p.get("compra_minima", 0),
             }
-            for p in PROMOS_DEFAULT
+            for p in _promos_vigentes(PROMOS_DEFAULT)
             if p["banco"] == bid
             and (not p.get("dias_semana") or dia_hoy in p["dias_semana"])
         ]
@@ -2453,8 +2470,9 @@ def get_bancos(cadenas: str = ""):
                 "dias_semana": p.get("dias_semana", []),
                 "medio": p.get("medio", "cualquiera"),
                 "cuotas_sin_interes": p.get("cuotas_sin_interes", 0),
+                "compra_minima": p.get("compra_minima", 0),
             }
-            for p in PROMOS_DEFAULT
+            for p in _promos_vigentes(PROMOS_DEFAULT)
             if p["banco"] == bid
         ]
 
@@ -2490,7 +2508,7 @@ def get_dias():
     for i in range(7):
         d = hoy + timedelta(days=i)
         dia_num = d.weekday()
-        promos_dia = [p["nombre"] for p in PROMOS_DEFAULT
+        promos_dia = [p["nombre"] for p in _promos_vigentes(PROMOS_DEFAULT)
                       if not p.get("dias_semana") or dia_num in p["dias_semana"]]
         dias.append({
             "dia": dia_num,
@@ -2756,6 +2774,30 @@ def buscar_productos(q: str = "", limite: int = 8):
 _fuente_online = None
 
 
+@app.get("/api/producto-por-ean")
+def producto_por_ean(ean: str = ""):
+    """
+    22/12 (escáner): nombre y marca del producto con ese código de barras, leídos de las
+    tiendas VTEX. El frontend lo usa para completar el alta; el EAN viaja en el ítem y
+    `buscar_precios_online` lo prefiere al comparar.
+    """
+    ean = ean.strip()
+    if not ean.isdigit() or not 8 <= len(ean) <= 14:
+        raise HTTPException(400, "El código tiene que tener entre 8 y 14 números.")
+    res = FuenteVTEX().buscar_ean(ean)
+    ofertas = [o for o in res.ofertas if (o.ean or "").strip() == ean] or res.ofertas
+    if not ofertas:
+        raise HTTPException(404, "No encontré ese código en los supermercados online.")
+    # El nombre que más se repite entre cadenas; a igualdad, el más corto.
+    conteo: dict[str, int] = {}
+    for o in ofertas:
+        conteo[o.producto] = conteo.get(o.producto, 0) + 1
+    nombre = min(conteo, key=lambda n: (-conteo[n], len(n)))
+    marca = next((o.marca for o in ofertas if o.producto == nombre and o.marca), None)
+    return {"ean": ean, "nombre": nombre, "marca": marca,
+            "cadenas": sorted({o.cadena for o in ofertas})}
+
+
 def _get_fuente_online():
     """Instancia perezosa: si nunca se usa el modo online, no se crea nada."""
     global _fuente_online
@@ -2902,12 +2944,15 @@ async def comparar(req: ComparacionRequest):
     # 1. Si el cliente envía bancos_seleccionados → filtrar PROMOS_DEFAULT por banco+medio
     # 2. Si el cliente envía promos directamente → usarlas tal cual (modo avanzado / legacy)
     # 3. Si ninguna de las dos → sin promos (usuario omitió el paso)
+    # Bancos que el usuario puede usar: filtran también las promos del sitio (22/12).
+    bancos_usuario: set[str] = set()
     if req.bancos_seleccionados:
         medios_por_banco: dict[str, set] = {
             b.banco_id: set(b.medios) for b in req.bancos_seleccionados
         }
+        bancos_usuario = set(medios_por_banco)
         promos = [
-            p for p in PROMOS_DEFAULT
+            p for p in _promos_vigentes(PROMOS_DEFAULT)
             if p["banco"] in medios_por_banco
             and (
                 not medios_por_banco[p["banco"]]           # sin restricción de medio
@@ -2917,6 +2962,7 @@ async def comparar(req: ComparacionRequest):
         ]
     elif req.promos:
         promos = [p.model_dump() for p in req.promos]
+        bancos_usuario = {p["banco"] for p in promos if p.get("banco")}
     else:
         promos = []
 
@@ -2961,8 +3007,13 @@ async def comparar(req: ComparacionRequest):
                   ", ".join(cadenas_ignoradas))
         meta_fuente["cadenas_ignoradas"] = cadenas_ignoradas
 
-    resultado    = _analizar(canasta, precios, promos, dia, promos_del_sitio)
+    # Solo las del sitio que el usuario puede usar entran al cálculo. La respuesta
+    # (`promos_sitio`) sigue mostrando todas: es información de la cadena.
+    promos_sitio_usables = promos_sitio.filtrar_para_usuario(promos_del_sitio, bancos_usuario)
+
+    resultado    = _analizar(canasta, precios, promos, dia, promos_sitio_usables)
     optimo       = _canasta_optima(canasta, precios)
+    optimo["comparacion"] = _comparar_con_un_solo_super(optimo, resultado)
 
     # ── Fichas por supermercado (Bloque A paso 3) ──
     # Qué cadenas merecen ficha: las que se consultaron, no solo las que dieron
@@ -2973,7 +3024,7 @@ async def comparar(req: ComparacionRequest):
     ))
     promedios = _promedios_por_producto(canasta, precios)
     fichas = _fichas(canasta, precios, resultado, promedios, cadenas_ficha,
-                     promos_del_sitio)
+                     promos_sitio_usables)
     sin_ninguna = _sin_ninguna_cadena(canasta, precios)
     sin_ninguna_motivo = _motivo_sin_ninguna(canasta, precios)
 

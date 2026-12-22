@@ -190,6 +190,40 @@ def extraer(precios: dict) -> tuple[dict[str, list[PromoSitio]], dict]:
              for c, v in por_cadena.items()}, meta)
 
 
+def _clave_banco(nombre: Optional[str]) -> str:
+    """
+    Clave comparable de un banco: sin acentos, en minúsculas y sin el "banco "
+    del principio. El sitio escribe "Macro" y "Uala"; la pantalla de bancos
+    (`BANCOS_CATALOGO` en main.py) escribe "Banco Macro" y "Ualá".
+    """
+    t = _sin_acentos((nombre or "").strip().lower())
+    return t[len("banco "):] if t.startswith("banco ") else t
+
+
+def filtrar_para_usuario(promos_por_cadena: dict[str, list[PromoSitio]],
+                         bancos_usuario) -> dict[str, list[PromoSitio]]:
+    """
+    Deja solo las promos del sitio que el usuario puede usar (22/12).
+
+    Un teaser con banco ("20% con Banco Nación") cuenta solo si ese banco está
+    entre los que el usuario eligió. Un teaser sin banco (descuento del súper
+    para todos) cuenta siempre. Antes se aplicaban todos: alguien sin cuenta en
+    el Nación veía el 20% del Nación descontado de su total, y además esa promo
+    tapaba la manual de un banco que sí tenía.
+
+    La precedencia "el sitio le gana a lo manual" no cambia: rige entre las
+    promos que le sirven al usuario. Una cadena que se queda sin promos acá
+    vuelve al fallback manual, como una cadena de la que el sitio no dijo nada.
+    """
+    claves = {_clave_banco(b) for b in (bancos_usuario or []) if b}
+    filtradas: dict[str, list[PromoSitio]] = {}
+    for cadena, promos in (promos_por_cadena or {}).items():
+        utiles = [p for p in promos if not p.banco or _clave_banco(p.banco) in claves]
+        if utiles:
+            filtradas[cadena] = utiles
+    return filtradas
+
+
 def reintegro_para(cadena: str, promos: list[PromoSitio],
                    detalle_cadena: list[dict]) -> tuple[Optional[str], float, int, Optional[str]]:
     """

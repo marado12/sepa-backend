@@ -88,6 +88,28 @@ captura del 18/10 el total pasa de $75.676 a $79.576 y ninguna cadena cambia. `C
 unidades. Deuda: la mutación M3 cae por `TypeError` y no por la aserción; el cambio de clave no movió ninguno
 de los 59 representantes de la captura (0 de 59), así que solo lo prueban T8 y M6.
 
+## Promos del sitio y bancos del usuario (22/12)
+
+`comparar` filtra las promos de los Teasers con `promos_sitio.filtrar_para_usuario()` antes de
+pasarlas a `_analizar` y `_fichas`: una promo con banco cuenta solo si el usuario eligió ese banco;
+una sin banco cuenta siempre. La precedencia "el sitio le gana a lo manual" sigue igual, pero rige
+entre las promos que el usuario puede usar. `promos_sitio` en la respuesta sigue trayendo todas.
+`test_integracion_fuentes.test_promo_del_sitio_le_gana_a_la_hardcodeada` elegía solo Banco Nación y
+esperaba el 10% de Galicia: era el bug, ahora elige los dos bancos.
+
+`optimo.comparacion` (`_comparar_con_un_solo_super`): el mejor súper que tiene todos los productos
+del óptimo, con su `total_final` con promo, y `ahorro_dividiendo` = ese total − `total_optimo`.
+`conviene_dividir` es True solo si dividir ahorra y el óptimo usa más de un súper. Es None si ningún
+súper tiene todo. Tests: `test_promos_usuario.py`, en la CI.
+
+## Tabla de promos manual (22/12)
+
+`PROMOS_DEFAULT` se rehízo con las promos de diciembre 2026 (fuentes en el comentario de la tabla).
+Cada promo trae `vigente_hasta` y `_promos_vigentes()` saca las vencidas en todos los lugares que
+leen la tabla: una tabla vieja deja de prometer descuentos en vez de inventarlos. `compra_minima`
+hace que `_analizar` no aplique la promo debajo de ese total. Hay que recargarla cada mes; los tests
+de integración usan una tabla fija (`PROMOS_FIJAS`) para no depender del mes.
+
 ## Variables de entorno
 
 | Variable | Default | Para qué |
