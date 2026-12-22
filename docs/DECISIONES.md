@@ -29,7 +29,8 @@ Sirve para retomar el proyecto sin tener que reconstruir las conversaciones.
 | 13 | back #8 · front #14 | Escáner como botón propio en el inicio, con precio por súper y "agregar a mi lista"; lista más arriba; emoji por producto. |
 | 14 | back #9 · front #15 | Débito / crédito / dinero en cuenta y marca por banco. Promos de MODO valen para ~19 bancos adheridos (Provincia no). Letra chica por promo. |
 | 15 | back #10 · front #16 | Hora argentina fija (UTC-3), feriados en que cierran (1/1, 1/5, 25/12), tope y día de las promos del sitio, Carrefour sin frescos, aviso de promos vencidas. |
-| 16 | rama `claude/cualquier-dia-y-tarjetas` (ambos) | "Cualquier día": la app elige el día con más descuento para tu lista y compara ese día. Se sacó el "hasta X%" debajo de cada día. Varias tarjetas del mismo tipo por banco (ej. Visa y Mastercard de crédito). |
+| 16 | back #11 · front #17 | "Cualquier día": la app elige el día con más descuento para tu lista y compara ese día. Se sacó el "hasta X%" debajo de cada día. Varias tarjetas del mismo tipo por banco (ej. Visa y Mastercard de crédito). |
+| 17 | rama `claude/logos-oficiales-bancos` (front) | Bancos y billeteras con su miniatura oficial: el ícono del sitio de cada uno, pedido por dominio al servicio de íconos de Google. ICBC, Credicoop y Personal Pay no publican ícono y siguen con siglas. Súper sin cambios (siglas). |
 
 ## 2. Decisiones (y por qué)
 
@@ -52,7 +53,8 @@ Sirve para retomar el proyecto sin tener que reconstruir las conversaciones.
 **Producto y pantalla**
 - Sin cuenta de usuario: lista y bancos se guardan en el navegador (localStorage).
 - Solo comparar cerca (GPS). Sin selector de provincia.
-- Logos: **insignias propias**, no logos oficiales de súper ni bancos (son marcas de terceros; usarlas sin permiso es un riesgo si la app se hace pública). Ver pendiente en la sección 3.
+- Logos de súper: **insignias propias** (siglas y color), no logos oficiales.
+- Logos de bancos: primero insignias propias; **el 22/12 Santiago decidió usar las miniaturas oficiales** sabiendo el riesgo (son marcas de terceros; si la app se hace pública, revisar permisos). Se usa el ícono que cada banco publica en su sitio, sin guardar imágenes en el repo: la tabla de dominios está en `src/components/Insignias.jsx` del front. Si no carga, siglas.
 - Nada copiado de SuperFacil (se usó solo como referencia de funciones).
 - El número de promos debajo de cada día se sacó (no decía nada); después también el "hasta X%" (a Santiago no le gustaba). Lo reemplaza "Cualquier día".
 
@@ -67,7 +69,7 @@ Sirve para retomar el proyecto sin tener que reconstruir las conversaciones.
 - **Promos de enero**: todo vence el 31/12. Hay que cargar las de enero (recordatorio el 4/1).
 
 **Ideas charladas, sin hacer**
-- Logos oficiales de bancos (pedido 22/12). Pendiente de decisión por el riesgo de marcas (ver sección 2).
+- Logos de bancos: revisar permisos de marca antes de un lanzamiento público. Los íconos dependen del servicio de íconos de Google; si deja de andar, quedan las siglas.
 - Promos en un archivo editable (JSON/planilla) en vez de dentro de `main.py`, así cargar un mes no es un deploy de código.
 - "Te faltan $X para la promo" (los mínimos de MODO son de 75 a 100 mil).
 - Botón "no es este producto" para corregir coincidencias malas.
