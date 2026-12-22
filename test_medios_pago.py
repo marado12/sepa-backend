@@ -66,6 +66,19 @@ def test_la_marca_cuenta_si_el_usuario_la_dijo():
         "sin marca no se descarta: el front avisa que la verifique"
 
 
+def test_dos_tarjetas_del_mismo_tipo_en_un_banco():
+    """22/12 (4ta vuelta): una Visa y una Mastercard de crédito del mismo banco.
+    Una promo solo Visa le sirve aunque la otra tarjeta sea Mastercard."""
+    credito_visa = {**VISA_NFC, "medios": ["credito"]}
+    dos = [{"banco_id": "Banco Provincia", "medios": ["credito"],
+            "tarjetas": [{"tipo": "credito", "marca": "mastercard"},
+                         {"tipo": "credito", "marca": "visa"}]}]
+    solo_master = [{"banco_id": "Banco Provincia", "medios": ["credito"],
+                    "tarjetas": [{"tipo": "credito", "marca": "mastercard"}]}]
+    assert mp.banco_que_la_usa(credito_visa, dos) == "Banco Provincia"
+    assert mp.banco_que_la_usa(credito_visa, solo_master) is None
+
+
 def test_las_promos_y_los_bancos_del_formato_viejo_siguen_andando():
     assert mp.banco_que_la_usa(VIEJA, [{"banco_id": "Banco Nación", "medios": ["credito"]}])
     assert not mp.banco_que_la_usa(VIEJA, [{"banco_id": "Banco Nación", "medios": ["debito"]}])

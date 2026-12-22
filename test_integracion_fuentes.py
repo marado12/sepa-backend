@@ -480,6 +480,39 @@ def test_aislado_del_cache_real():
     cache_temporal.afirmar_aislado(main)
 
 
+def test_cualquier_dia_compara_el_dia_que_mas_conviene():
+    """
+    22/12 (4ta vuelta). Lunes 21/12, usuario con crédito Nación, elige "voy cualquier día".
+    El miércoles hay BNA 30% en Chango Más: la app tiene que comparar el miércoles, no hoy.
+    """
+    main = cargar_main("online")
+    from datetime import datetime as _dt
+    with patch.object(main, "_get_fuente_online", return_value=FuenteConPromos({})), \
+         patch.object(main, "_ahora", return_value=_dt(2026, 12, 21, 10, 0)):
+        r = _pedir(main, cualquier_dia=True, bancos_seleccionados=[
+            {"banco_id": "Banco Nación", "medios": ["credito"]}])
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["cualquier_dia"] is True
+    assert d["dia_elegido"]["dia"] == 2 and d["dia_elegido"]["cadena"] == "Chango Más", d["dia_elegido"]
+    assert d["dia"] == 2
+    fila = next(x for x in d["ranking"] if x["cadena"] == "Chango Más")
+    assert fila["reintegro"] > 0, fila
+
+
+def test_sin_cualquier_dia_se_compara_hoy():
+    main = cargar_main("online")
+    from datetime import datetime as _dt
+    with patch.object(main, "_get_fuente_online", return_value=FuenteConPromos({})), \
+         patch.object(main, "_ahora", return_value=_dt(2026, 12, 21, 10, 0)):
+        r = _pedir(main, bancos_seleccionados=[{"banco_id": "Banco Nación", "medios": ["credito"]}])
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["dia"] == 0 and d["dia_elegido"] is None
+    fila = next(x for x in d["ranking"] if x["cadena"] == "Chango Más")
+    assert fila["reintegro"] == 0, fila
+
+
 def test_auto_no_descarga_no_deja_cambiado_el_entorno():
     """
     test_auto_no_descarga_el_sepa_dentro_del_request fija CACHE_DIR a un caché vacío a propósito:

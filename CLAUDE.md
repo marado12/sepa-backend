@@ -4,6 +4,7 @@ FastAPI + Pandas/PyArrow. Repo `marado12/sepa-backend`, desplegado en **Render p
 Producción: https://sepa-backend-bk88.onrender.com
 
 Leé primero el `CLAUDE.md` de la carpeta padre y `../CONTEXTO.md`.
+Cambios, decisiones e ideas pendientes desde el 22/12/2026: `docs/DECISIONES.md`.
 
 ## Entorno
 

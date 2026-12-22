@@ -80,6 +80,21 @@ def test_un_super_incompleto_no_gana():
     assert r and all(f["cadena"] in ("Día", "Coto") for f in r["dias"] if not f.get("cerrado")), r
 
 
+
+# ── 22/12 (4ta vuelta): "voy cualquier día" ─────────────────────
+def test_elegir_dia_da_la_fecha_completa_del_mejor():
+    promo = [{"nombre": "Coto jueves 25%", "banco": "X", "descuento_pct": 25, "tope_reintegro": 0,
+              "cadenas_aplica": ["Coto"], "dias_semana": [3], "vigente_hasta": "2026-12-31"}]
+    e = main._elegir_dia(_calcular(promo), desde=MARTES)
+    assert (e["dia"], e["fecha_iso"], e["en_dias"], e["cadena"]) == (3, "2026-12-24", 2, "Coto"), e
+    assert e["ahorro_vs_hoy"] == 425.0
+
+
+def test_elegir_dia_sin_mejor_dia_es_none():
+    assert main._elegir_dia(None) is None
+    assert main._elegir_dia(_calcular([])) is None
+
+
 if __name__ == "__main__":
     import logging
     logging.disable(logging.INFO)
