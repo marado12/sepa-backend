@@ -35,7 +35,8 @@ Sirve para retomar el proyecto sin tener que reconstruir las conversaciones.
 | 19 | back #14 · front #19 | "Mejor día" mira todos los súper: cada día, la compra más barata posible en un súper o repartida en dos, cada parte con la mejor promo del usuario. El chip "Mejor día" va primero en "¿Cuándo vas a ir?" y el bloque sube al tope de resultados. |
 | 20 | front #20 · back #16 | Se sacó el campo Marca del alta. La marca sale solo del producto elegido (sugerencia o escáner); lo escrito a mano o "Cualquier…" se compara de cualquier marca. |
 | 21 | back #15 | Topes a las rutas abiertas: lista de hasta 50 productos, radio de 0,5 a 20 km, 20 comparaciones por minuto por IP (300 entre todos), límites para sugerencias y escáner, caché de 10 minutos por búsqueda en las tiendas, CORS solo para la app, sus vistas previas y localhost (`limites.py`). |
-| 22 | back y front `claude/bancos-y-logos` (sin PR) | Bancos nuevos: Hipotecario y Comafi (ven las promos de MODO), Tarjeta Cencosud y Brubank (sin promo confirmada en diciembre). ICBC, Credicoop, Personal Pay, Hipotecario y Brubank con el ícono oficial de su app; Comafi con el de su sitio; Tarjeta Cencosud con siglas. |
+| 22 | back #17 · front #21 | Bancos nuevos: Hipotecario y Comafi (ven las promos de MODO), Tarjeta Cencosud y Brubank (sin promo confirmada en diciembre). ICBC, Credicoop, Personal Pay, Hipotecario y Brubank con el ícono oficial de su app; Comafi con el de su sitio; Tarjeta Cencosud con siglas. |
+| 23 | front #22 | Súper con su logo oficial: el ícono del sitio de cada cadena (las 7 lo publican), igual que los bancos. Si no carga, siglas. |
 
 ## 2. Decisiones (y por qué)
 
@@ -60,7 +61,7 @@ Sirve para retomar el proyecto sin tener que reconstruir las conversaciones.
 - Sin cuenta de usuario: lista y bancos se guardan en el navegador (localStorage).
 - Solo comparar cerca (GPS). Sin selector de provincia.
 - Marca: con las sugerencias, el producto elegido ya trae su marca y el campo Marca perdió sentido. Se pensó dejarlo detrás de un "Elegir marca" opcional para lo genérico, pero **el 22/12 Santiago prefirió sacarlo del todo**. El back sigue aceptando `marcas_aceptadas` y el front lo manda solo con la marca del producto elegido.
-- Logos de súper: **insignias propias** (siglas y color), no logos oficiales.
+- Logos de súper: primero insignias propias; **el 22/12 Santiago eligió los logos oficiales**: el ícono del sitio de cada cadena, por dominio (`DOMINIOS_CADENAS` en `Insignias.jsx`). Si no carga, siglas. Mismo riesgo de marcas que los bancos.
 - Logos de bancos: primero insignias propias; **el 22/12 Santiago decidió usar las miniaturas oficiales** sabiendo el riesgo (son marcas de terceros; si la app se hace pública, revisar permisos). Se usa el ícono que cada banco publica en su sitio (tabla de dominios en `src/components/Insignias.jsx` del front). Los que no publican uno (ICBC, Credicoop, Personal Pay, Hipotecario, Brubank) usan el ícono oficial de su app, guardado en `public/logos/bancos/` a 96 px (22/12, 5ta vuelta). Si no carga, siglas.
 - Nada copiado de SuperFacil (se usó solo como referencia de funciones).
 - El número de promos debajo de cada día se sacó (no decía nada); después también el "hasta X%" (a Santiago no le gustaba). Lo reemplaza "Cualquier día".
