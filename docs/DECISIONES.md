@@ -1,0 +1,87 @@
+# Supercomparador: cambios, decisiones e ideas pendientes
+
+Registro de lo que se cambió y por qué. Arrancó el 22/12/2026 (una sesión larga con Claude).
+Sirve para retomar el proyecto sin tener que reconstruir las conversaciones.
+
+- Front: `marado12/sepa-frontend` (React + Vite, Vercel, superahorro.vercel.app)
+- Back: `marado12/sepa-backend` (FastAPI, Render free)
+- Forma de trabajo: cada cambio en una rama nueva y un PR; Santiago los revisa y los suma.
+  Primero el backend, después el front (el front nuevo usa campos nuevos del back).
+
+---
+
+## 1. Cambios del 22/12/2026, en orden
+
+| # | PRs | Qué cambió |
+|---|-----|------------|
+| 1 | back #2 · front #2 | Promos del sitio de cada súper solo si son de un banco del usuario. La canasta óptima (mezclando súper) se compara contra el mejor súper único. Radio por defecto 3 km. URL de la API en un solo lugar. |
+| 2 | (en #2) | Lista sin categorías; alta con Producto / Marca / Cantidad. Promos de diciembre cargadas a mano con `vigente_hasta` 31/12. |
+| 3 | back #3 · front #3 | Escáner de código de barras (`/api/producto-por-ean`, solo cadenas VTEX; Coto no). |
+| 4 | back #4 | API cerrada: las rutas que escriben o pesan piden header `X-Admin-Token` (variable `ADMIN_TOKEN` en Render). Lectura y `/api/comparar` siguen abiertas. |
+| 5 | back #5 · front #4 | Sugerencias al escribir desde precios online; editar tocando la fila. |
+| 6 | back #6 · front #5 | Sugerencias en paralelo con foto y precio por súper; responde a los ~1,8 s y completa en segundo plano. |
+| 7 | front #6 | Arreglo de página en blanco al editar (se había borrado `MarcasInput`). |
+| 8 | front #7 | Se sacó el selector de provincia: solo se compara cerca de la ubicación. "Editar lista de supermercado". |
+| 9 | front #8 · #9 · #10 | Producto puntual (sugerencia o escáner) cuenta unidades, no gramos. Mismo formulario para agregar y editar. |
+| 10 | back #7 · front #11 | Bancos guardados en el celular (localStorage) y "mejor día de la semana". |
+| 11 | front #12 | Lista nueva arranca con 3 productos de ejemplo (leche, yerba, arroz) en vez de 20. |
+| 12 | front #13 | Insignias propias (siglas y color) para súper y bancos. |
+| 13 | back #8 · front #14 | Escáner como botón propio en el inicio, con precio por súper y "agregar a mi lista"; lista más arriba; emoji por producto. |
+| 14 | back #9 · front #15 | Débito / crédito / dinero en cuenta y marca por banco. Promos de MODO valen para ~19 bancos adheridos (Provincia no). Letra chica por promo. |
+| 15 | back #10 · front #16 | Hora argentina fija (UTC-3), feriados en que cierran (1/1, 1/5, 25/12), tope y día de las promos del sitio, Carrefour sin frescos, aviso de promos vencidas. |
+| 16 | rama `claude/cualquier-dia-y-tarjetas` (ambos) | "Cualquier día": la app elige el día con más descuento para tu lista y compara ese día. Se sacó el "hasta X%" debajo de cada día. Varias tarjetas del mismo tipo por banco (ej. Visa y Mastercard de crédito). |
+
+## 2. Decisiones (y por qué)
+
+**Promos y bancos**
+- Las promos bancarias **no se acumulan**: se aplica la que da más ahorro real, con tope incluido.
+- Si el sitio del súper publica una promo y es de un banco del usuario, **le gana a la cargada a mano** (es el dato vigente). Una del sitio de otro banco no tapa la del usuario.
+- Un teaser del sitio sin día escrito vale **solo hoy**.
+- Las promos de MODO se cargan una vez con la lista de bancos adheridos, no como "BNA".
+- Sin marca de tarjeta elegida, la promo se cuenta (y la app avisa que verifique). Con marcas elegidas, sirve si **alguna** coincide.
+- Promos "solo productos seleccionados" (ej. Coto con MODO) se muestran pero **no se restan del total**.
+- Carrefour: las promos excluyen frescos; la base y la compra mínima se calculan sin carnicería, frutas y verduras (por palabra en el nombre).
+- Promos cargadas a mano con fecha de vencimiento; vencidas no cuentan y la app avisa.
+
+**Fechas**
+- Todo en hora argentina fija (UTC-3), no la del servidor (Render está en UTC).
+- 1/1, 1/5 y 25/12 son días cerrados: no se ofrecen y el mejor día los saltea.
+- El mejor día usa los precios de hoy; lo que cambia de un día a otro son las promos.
+- Solo compite un súper que tenga **todos** los productos de la lista (si no, gana el que tiene menos).
+
+**Producto y pantalla**
+- Sin cuenta de usuario: lista y bancos se guardan en el navegador (localStorage).
+- Solo comparar cerca (GPS). Sin selector de provincia.
+- Logos: **insignias propias**, no logos oficiales de súper ni bancos (son marcas de terceros; usarlas sin permiso es un riesgo si la app se hace pública). Ver pendiente en la sección 3.
+- Nada copiado de SuperFacil (se usó solo como referencia de funciones).
+- El número de promos debajo de cada día se sacó (no decía nada); después también el "hasta X%" (a Santiago no le gustaba). Lo reemplaza "Cualquier día".
+
+**Seguridad y operación**
+- `ADMIN_TOKEN` vive solo en Render. Nunca se escribe en el repo ni en el chat.
+- `requirements.txt` no lleva pytest ni httpx (RAM de Render free).
+- Los tests son scripts sin red que corre la CI (`.github/workflows/tests.yml`), no pytest.
+
+## 3. Ideas y pendientes
+
+**Urgente**
+- **Promos de enero**: todo vence el 31/12. Hay que cargar las de enero (recordatorio el 4/1).
+
+**Ideas charladas, sin hacer**
+- Logos oficiales de bancos (pedido 22/12). Pendiente de decisión por el riesgo de marcas (ver sección 2).
+- Promos en un archivo editable (JSON/planilla) en vez de dentro de `main.py`, así cargar un mes no es un deploy de código.
+- "Te faltan $X para la promo" (los mínimos de MODO son de 75 a 100 mil).
+- Botón "no es este producto" para corregir coincidencias malas.
+- Vista previa de la lista.
+- Descuentos día por día (vista de ofertas por súper).
+- Escanear el ticket y guardar la compra.
+- Plan de lanzamiento.
+- Catálogo de nombres local para sugerencias instantáneas, si siguen lentas.
+- Promo Banco Patagonia plan sueldo: no se calcula.
+
+**Deuda técnica**
+- `main.py` tiene ~4.000 líneas: partirlo en módulos (promos, comparar, sugerencias).
+- Precios manuales en `/tmp`: se borran cuando Render reinicia.
+- Archivos viejos sueltos: `a.py`, `test.py`, `railway.toml`; campo `ranking` deprecado.
+- Workflow "probe catálogo" desactivado por GitHub el 19/12 (60 días sin actividad).
+- Cold start de Render free (el primer pedido tarda).
+- Nada de esto se probó en un celular real con cámara ni contra todas las tiendas en vivo.
