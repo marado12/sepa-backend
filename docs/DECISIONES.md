@@ -35,6 +35,7 @@ Sirve para retomar el proyecto sin tener que reconstruir las conversaciones.
 | 19 | back #14 · front #19 | "Mejor día" mira todos los súper: cada día, la compra más barata posible en un súper o repartida en dos, cada parte con la mejor promo del usuario. El chip "Mejor día" va primero en "¿Cuándo vas a ir?" y el bloque sube al tope de resultados. |
 | 20 | front #20 · back #16 | Se sacó el campo Marca del alta. La marca sale solo del producto elegido (sugerencia o escáner); lo escrito a mano o "Cualquier…" se compara de cualquier marca. |
 | 21 | back #15 | Topes a las rutas abiertas: lista de hasta 50 productos, radio de 0,5 a 20 km, 20 comparaciones por minuto por IP (300 entre todos), límites para sugerencias y escáner, caché de 10 minutos por búsqueda en las tiendas, CORS solo para la app, sus vistas previas y localhost (`limites.py`). |
+| 22 | back y front `claude/bancos-y-logos` (sin PR) | Bancos nuevos: Hipotecario y Comafi (ven las promos de MODO), Tarjeta Cencosud y Brubank (sin promo confirmada en diciembre). ICBC, Credicoop, Personal Pay, Hipotecario y Brubank con el ícono oficial de su app; Comafi con el de su sitio; Tarjeta Cencosud con siglas. |
 
 ## 2. Decisiones (y por qué)
 
@@ -60,7 +61,7 @@ Sirve para retomar el proyecto sin tener que reconstruir las conversaciones.
 - Solo comparar cerca (GPS). Sin selector de provincia.
 - Marca: con las sugerencias, el producto elegido ya trae su marca y el campo Marca perdió sentido. Se pensó dejarlo detrás de un "Elegir marca" opcional para lo genérico, pero **el 22/12 Santiago prefirió sacarlo del todo**. El back sigue aceptando `marcas_aceptadas` y el front lo manda solo con la marca del producto elegido.
 - Logos de súper: **insignias propias** (siglas y color), no logos oficiales.
-- Logos de bancos: primero insignias propias; **el 22/12 Santiago decidió usar las miniaturas oficiales** sabiendo el riesgo (son marcas de terceros; si la app se hace pública, revisar permisos). Se usa el ícono que cada banco publica en su sitio, sin guardar imágenes en el repo: la tabla de dominios está en `src/components/Insignias.jsx` del front. Si no carga, siglas.
+- Logos de bancos: primero insignias propias; **el 22/12 Santiago decidió usar las miniaturas oficiales** sabiendo el riesgo (son marcas de terceros; si la app se hace pública, revisar permisos). Se usa el ícono que cada banco publica en su sitio (tabla de dominios en `src/components/Insignias.jsx` del front). Los que no publican uno (ICBC, Credicoop, Personal Pay, Hipotecario, Brubank) usan el ícono oficial de su app, guardado en `public/logos/bancos/` a 96 px (22/12, 5ta vuelta). Si no carga, siglas.
 - Nada copiado de SuperFacil (se usó solo como referencia de funciones).
 - El número de promos debajo de cada día se sacó (no decía nada); después también el "hasta X%" (a Santiago no le gustaba). Lo reemplaza "Cualquier día".
 
@@ -88,10 +89,9 @@ Sirve para retomar el proyecto sin tener que reconstruir las conversaciones.
 
 **Cadenas y bancos (22/12)**
 - En Junín el catálogo de sucursales solo tiene Día, Vea y Chango Más cerca.
-- **La Anónima** no está: su tienda online no es VTEX (plataforma propia), así que necesita una fuente de precios nueva y sus sucursales con coordenadas. Pendiente de OK.
-- **Jumbo y Disco** tienen precios, pero no están en `data/sucursales.csv`, así que nunca se consultan (`INCLUIR_CADENAS_SIN_GEO=0`).
-- Bancos para sumar: Banco Hipotecario y Comafi (ya adheridos a MODO: sumarlos al catálogo les da esas promos), Tarjeta Cencosud (promos en Vea), Brubank.
-- Logos: ICBC, Credicoop y Personal Pay no dan ícono ni en Google ni en DuckDuckGo. Alternativa: guardar en el front el ícono de su app (3 archivos chicos).
+- **La Anónima** no está y por ahora no se puede sumar: su tienda online no es VTEX (plataforma propia) y le contesta "403 Forbidden" a un navegador en la nube, así que lo más probable es que también rechace a Render. Sin ver el sitio no se puede armar la fuente de precios. Alternativas: los precios del SEPA (que la incluye, pero hoy Render no lo puede bajar) o probar desde una PC con IP de casa.
+- **Jumbo y Disco** tienen precios, pero no están en `data/sucursales.csv`, así que nunca se consultan (`INCLUIR_CADENAS_SIN_GEO=0`). Para sumarlos hace falta el parquet de sucursales del SEPA (`scripts/generar_sucursales.py`). En Junín no hay.
+- Bancos sumados el 22/12: Hipotecario y Comafi (ven las promos de MODO), Tarjeta Cencosud y Brubank (sin promo confirmada en diciembre: se cargan en `PROMOS_DEFAULT` cuando haya).
 
 **Deuda técnica**
 - `main.py` tiene ~4.000 líneas: partirlo en módulos (promos, comparar, sugerencias).

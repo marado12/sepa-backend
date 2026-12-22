@@ -373,6 +373,13 @@ BANCOS_CATALOGO = [
     {"id": "Banco Supervielle", "label": "Banco Supervielle", "medios": ["debito", "credito"],
      "marcas": _T, "modo": True, "nota": "Promos de MODO y 3 cuotas sin interés en Cencosud",
      "cadenas_principales": ["Chango Más", "Coto", "Día", "Jumbo", "Disco", "Vea"]},
+    # 22/12 (5ta vuelta): adheridos a MODO que faltaban en el catálogo.
+    {"id": "Banco Hipotecario", "label": "Banco Hipotecario", "medios": ["debito", "credito"],
+     "marcas": _T, "modo": True, "nota": "Promos de MODO",
+     "cadenas_principales": ["Chango Más", "Coto", "Día", "Jumbo", "Disco", "Vea"]},
+    {"id": "Banco Comafi", "label": "Banco Comafi", "medios": ["debito", "credito"],
+     "marcas": _T, "modo": True, "nota": "Promos de MODO",
+     "cadenas_principales": ["Chango Más", "Coto", "Día", "Jumbo", "Disco", "Vea"]},
     {"id": "Banco Patagonia", "label": "Banco Patagonia", "medios": ["debito", "credito"],
      "marcas": _T + ["amex"], "modo": False,
      "nota": "Carrefour los miércoles solo si cobrás el sueldo ahí (no lo calculamos)",
@@ -381,7 +388,17 @@ BANCOS_CATALOGO = [
      "marcas": ["mastercard"], "modo": False,
      "nota": "Tarjeta Carrefour los martes y Cuenta Digital viernes y fin de semana",
      "cadenas_principales": ["Carrefour"]},
+    # 22/12 (5ta vuelta): sin promo confirmada en súper para diciembre 2026. Se pueden
+    # elegir igual, así cuando haya una se carga en PROMOS_DEFAULT y ya cuenta.
+    {"id": "Tarjeta Cencosud", "label": "Tarjeta Cencosud", "medios": ["credito"],
+     "marcas": ["mastercard"], "modo": False,
+     "nota": "Sin promo confirmada en súper para diciembre 2026",
+     "cadenas_principales": []},
     # ── Billeteras virtuales ──────────────────────────────────────────────────
+    {"id": "Brubank", "label": "Brubank", "medios": ["cuenta", "debito"], "marcas": ["visa"],
+     "modo": False, "es_billetera": True,
+     "nota": "Sin promo confirmada en súper para diciembre 2026",
+     "cadenas_principales": []},
     {"id": "Mercado Pago", "label": "Mercado Pago", "medios": ["cuenta"], "marcas": [],
      "modo": False, "es_billetera": True, "nota": "Con dinero en cuenta y QR de la app",
      "cadenas_principales": ["Carrefour", "Día"]},
