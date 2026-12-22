@@ -158,6 +158,8 @@ GET    /outliers · /outliers/cadenas · /panel/outliers
 Los endpoints de diagnóstico del SEPA devuelven **503** si el caché del día no está cargado:
 `POST /refresh` primero y esperar a que `/api/status` diga `listo: true`.
 
-⚠️ **La API es pública y sin autenticación.** Hoy cualquiera puede disparar `/refresh` y
-escribir en `/api/precios-manuales`. Ítem T.1 del roadmap; sube a prioridad alta apenas
-existan cuentas de usuario.
+🔒 **Rutas de administración (T.1, 22/12/2026).** `POST /refresh`, `POST /api/precargar/{dia}`,
+`POST`/`DELETE /api/precios-manuales` y `GET /api/diagnostico-zip` piden el header
+`X-Admin-Token` con el valor de la variable de entorno `ADMIN_TOKEN` (401 si falta o no coincide).
+Sin `ADMIN_TOKEN` configurada quedan cerradas para todos (503). El resto de la API sigue pública.
+Test: `test_admin.py`.

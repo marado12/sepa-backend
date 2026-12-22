@@ -49,6 +49,7 @@ jobs:
         python test_coto_vacio.py           # Tarea 22, Abierto 2 — la alarma de Coto vacío; las mutaciones (tests/coto_vacio_mutaciones.py) quedan afuera
         python test_promos_usuario.py       # 22/12 — promos del sitio solo de tus bancos; óptimo vs. el mejor súper único con promo
         python test_escaner.py              # 22/12 — escáner: /api/producto-por-ean y el EAN escaneado gana el matching
+        python test_admin.py                # 22/12 — API cerrada: rutas de escritura piden X-Admin-Token (T.1)
 
     # sucursales.py está escrito con csv de stdlib a propósito: tiene que poder
     # cargar aunque el pipeline de parquet esté roto, que es justamente el
