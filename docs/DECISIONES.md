@@ -30,7 +30,8 @@ Sirve para retomar el proyecto sin tener que reconstruir las conversaciones.
 | 14 | back #9 · front #15 | Débito / crédito / dinero en cuenta y marca por banco. Promos de MODO valen para ~19 bancos adheridos (Provincia no). Letra chica por promo. |
 | 15 | back #10 · front #16 | Hora argentina fija (UTC-3), feriados en que cierran (1/1, 1/5, 25/12), tope y día de las promos del sitio, Carrefour sin frescos, aviso de promos vencidas. |
 | 16 | back #11 · front #17 | "Cualquier día": la app elige el día con más descuento para tu lista y compara ese día. Se sacó el "hasta X%" debajo de cada día. Varias tarjetas del mismo tipo por banco (ej. Visa y Mastercard de crédito). |
-| 17 | rama `claude/logos-oficiales-bancos` (front) | Bancos y billeteras con su miniatura oficial: el ícono del sitio de cada uno, pedido por dominio al servicio de íconos de Google. ICBC, Credicoop y Personal Pay no publican ícono y siguen con siglas. Súper sin cambios (siglas). |
+| 17 | front #18 · back #12 | Bancos y billeteras con su miniatura oficial: el ícono del sitio de cada uno, pedido por dominio al servicio de íconos de Google. ICBC, Credicoop y Personal Pay no publican ícono y siguen con siglas. Súper sin cambios (siglas). |
+| 18 | back y front `claude/mejor-dia-todos-los-super` (sin PR) | "Mejor día" mira todos los súper: cada día, la compra más barata posible en un súper o repartida en dos, cada parte con la mejor promo del usuario. El chip "Mejor día" va primero en "¿Cuándo vas a ir?" y el bloque sube al tope de resultados. |
 
 ## 2. Decisiones (y por qué)
 
@@ -49,6 +50,7 @@ Sirve para retomar el proyecto sin tener que reconstruir las conversaciones.
 - 1/1, 1/5 y 25/12 son días cerrados: no se ofrecen y el mejor día los saltea.
 - El mejor día usa los precios de hoy; lo que cambia de un día a otro son las promos.
 - Solo compite un súper que tenga **todos** los productos de la lista (si no, gana el que tiene menos).
+- Mejor día (22/12, 5ta vuelta): por día se busca la compra más barata mirando **todos** los súper cercanos, en uno solo o repartida en **hasta 2**. Repartir solo gana si ahorra **$1.000 o más** contra el mejor súper único de ese día (por menos no vale el segundo viaje). Cada parte usa la mejor promo del usuario en ese súper, con su compra mínima y su tope. Límite conocido: si el tope de una promo es por banco y por mes, dos súper con el mismo banco el mismo día podrían pasarse del tope; no se modela.
 
 **Producto y pantalla**
 - Sin cuenta de usuario: lista y bancos se guardan en el navegador (localStorage).
@@ -79,6 +81,13 @@ Sirve para retomar el proyecto sin tener que reconstruir las conversaciones.
 - Plan de lanzamiento.
 - Catálogo de nombres local para sugerencias instantáneas, si siguen lentas.
 - Promo Banco Patagonia plan sueldo: no se calcula.
+
+**Cadenas y bancos (22/12)**
+- En Junín el catálogo de sucursales solo tiene Día, Vea y Chango Más cerca.
+- **La Anónima** no está: su tienda online no es VTEX (plataforma propia), así que necesita una fuente de precios nueva y sus sucursales con coordenadas. Pendiente de OK.
+- **Jumbo y Disco** tienen precios, pero no están en `data/sucursales.csv`, así que nunca se consultan (`INCLUIR_CADENAS_SIN_GEO=0`).
+- Bancos para sumar: Banco Hipotecario y Comafi (ya adheridos a MODO: sumarlos al catálogo les da esas promos), Tarjeta Cencosud (promos en Vea), Brubank.
+- Logos: ICBC, Credicoop y Personal Pay no dan ícono ni en Google ni en DuckDuckGo. Alternativa: guardar en el front el ícono de su app (3 archivos chicos).
 
 **Deuda técnica**
 - `main.py` tiene ~4.000 líneas: partirlo en módulos (promos, comparar, sugerencias).
