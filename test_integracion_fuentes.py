@@ -205,9 +205,13 @@ def test_promo_del_sitio_le_gana_a_la_hardcodeada():
     """
     main = cargar_main("online")
     fuente = FuenteConPromos({"Chango Más": ["10% Banco Galicia"]})
+    # ✏️ 22/12: el usuario tiene que tener Galicia para que la promo del sitio le sirva.
+    # Antes este test elegía solo Banco Nación y aun así esperaba el 10% de Galicia:
+    # era el bug (ver test_promo_del_sitio_de_otro_banco_no_tapa_la_manual).
     with patch.object(main, "_get_fuente_online", return_value=fuente):
         r = _pedir(main, dia=2, bancos_seleccionados=[
-            {"banco_id": "Banco Nación", "medios": ["credito"]}])
+            {"banco_id": "Banco Nación", "medios": ["credito"]},
+            {"banco_id": "Banco Galicia", "medios": ["credito"]}])
     assert r.status_code == 200, r.text
     fila = next(x for x in r.json()["ranking"] if x["cadena"] == "Chango Más")
     assert fila["origen_promo"] == "sitio"
@@ -219,6 +223,25 @@ def test_promo_del_sitio_le_gana_a_la_hardcodeada():
     # botella y media para 1,5 L pedido con botellas de 1,5 L; ahora se cobran los
     # envases enteros que cubren lo pedido. La precedencia de promos no cambió.
     assert fila["reintegro"] == 1000.0
+
+
+def test_promo_del_sitio_de_otro_banco_no_tapa_la_manual():
+    """
+    22/12. Usuario con Banco Nación solamente: el "10% Banco Galicia" del sitio no le
+    sirve, así que en Chango Más rige su BNA 30% de los miércoles. La respuesta sigue
+    mostrando la promo del sitio en `promos_sitio`, como información.
+    """
+    main = cargar_main("online")
+    fuente = FuenteConPromos({"Chango Más": ["10% Banco Galicia"]})
+    with patch.object(main, "_get_fuente_online", return_value=fuente):
+        r = _pedir(main, dia=2, bancos_seleccionados=[
+            {"banco_id": "Banco Nación", "medios": ["credito"]}])
+    assert r.status_code == 200, r.text
+    fila = next(x for x in r.json()["ranking"] if x["cadena"] == "Chango Más")
+    assert fila["origen_promo"] == "manual", fila
+    assert fila["reintegro"] == 3000.0, fila      # 30% de 10000
+    assert r.json()["promos_sitio"]["Chango Más"], "la promo se sigue informando"
+    assert "comparacion" in r.json()["optimo"], "el óptimo trae la comparación con un solo súper"
 
 
 def test_cadena_sin_promo_del_sitio_usa_la_manual():

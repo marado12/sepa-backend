@@ -1971,6 +1971,43 @@ def _canasta_optima(canasta, precios):
     return {"items": items, "total_optimo": round(total_optimo, 2), "cadenas_usadas": cadenas_usadas}
 
 
+def _comparar_con_un_solo_super(optimo: dict, resultado: dict) -> dict | None:
+    """
+    ¿Conviene dividir la compra? (22/12)
+
+    El óptimo reparte cada producto en el súper más barato, SIN promos bancarias.
+    Mostrado solo, no dice si vale la pena ir a varios súper: un único súper con
+    la promo del usuario puede salir menos. Esto compara contra el mejor súper que
+    tiene TODOS los productos que el óptimo encontró, con su `total_final` (con
+    promo) de `_analizar`.
+
+    Solo compite un súper con la misma cobertura que el óptimo: comparar contra
+    uno al que le faltan productos premia al que menos tiene (el bug del ranking,
+    ver el bloque de fichas). Si ninguno los tiene todos, devuelve None.
+
+    Un súper con todos los productos del óptimo no puede tener otros (el óptimo
+    ya tomó cualquier producto que alguna cadena tenga), así que su `total_base`
+    es la suma de esas mismas filas y los dos totales son comparables.
+    """
+    n_items = sum(1 for i in optimo["items"] if i["ok"])
+    if n_items == 0:
+        return None
+    completos = [(c, d) for c, d in resultado.items() if d["n_encontrados"] == n_items]
+    if not completos:
+        return None
+    cadena, d = min(completos, key=lambda x: x[1]["total_final"])
+    diferencia = round(d["total_final"] - optimo["total_optimo"], 2)
+    return {
+        "cadena": cadena,
+        "total_final": d["total_final"],
+        "reintegro": d["reintegro"],
+        "mejor_promo": d["mejor_promo"],
+        # > 0: dividir la compra ahorra esto. <= 0: conviene comprar todo en `cadena`.
+        "ahorro_dividiendo": diferencia,
+        "conviene_dividir": diferencia > 0 and len(optimo["cadenas_usadas"]) > 1,
+    }
+
+
 # ─────────────────────────────────────────────
 #  FICHAS POR SUPERMERCADO — el reemplazo del ranking
 #  (Bloque A paso 3 · claude/BLOQUE-A-PASO-3-FICHAS.md)
@@ -2902,10 +2939,13 @@ async def comparar(req: ComparacionRequest):
     # 1. Si el cliente envía bancos_seleccionados → filtrar PROMOS_DEFAULT por banco+medio
     # 2. Si el cliente envía promos directamente → usarlas tal cual (modo avanzado / legacy)
     # 3. Si ninguna de las dos → sin promos (usuario omitió el paso)
+    # Bancos que el usuario puede usar: filtran también las promos del sitio (22/12).
+    bancos_usuario: set[str] = set()
     if req.bancos_seleccionados:
         medios_por_banco: dict[str, set] = {
             b.banco_id: set(b.medios) for b in req.bancos_seleccionados
         }
+        bancos_usuario = set(medios_por_banco)
         promos = [
             p for p in PROMOS_DEFAULT
             if p["banco"] in medios_por_banco
@@ -2917,6 +2957,7 @@ async def comparar(req: ComparacionRequest):
         ]
     elif req.promos:
         promos = [p.model_dump() for p in req.promos]
+        bancos_usuario = {p["banco"] for p in promos if p.get("banco")}
     else:
         promos = []
 
@@ -2961,8 +3002,13 @@ async def comparar(req: ComparacionRequest):
                   ", ".join(cadenas_ignoradas))
         meta_fuente["cadenas_ignoradas"] = cadenas_ignoradas
 
-    resultado    = _analizar(canasta, precios, promos, dia, promos_del_sitio)
+    # Solo las del sitio que el usuario puede usar entran al cálculo. La respuesta
+    # (`promos_sitio`) sigue mostrando todas: es información de la cadena.
+    promos_sitio_usables = promos_sitio.filtrar_para_usuario(promos_del_sitio, bancos_usuario)
+
+    resultado    = _analizar(canasta, precios, promos, dia, promos_sitio_usables)
     optimo       = _canasta_optima(canasta, precios)
+    optimo["comparacion"] = _comparar_con_un_solo_super(optimo, resultado)
 
     # ── Fichas por supermercado (Bloque A paso 3) ──
     # Qué cadenas merecen ficha: las que se consultaron, no solo las que dieron
@@ -2973,7 +3019,7 @@ async def comparar(req: ComparacionRequest):
     ))
     promedios = _promedios_por_producto(canasta, precios)
     fichas = _fichas(canasta, precios, resultado, promedios, cadenas_ficha,
-                     promos_del_sitio)
+                     promos_sitio_usables)
     sin_ninguna = _sin_ninguna_cadena(canasta, precios)
     sin_ninguna_motivo = _motivo_sin_ninguna(canasta, precios)
 
