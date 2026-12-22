@@ -43,6 +43,10 @@ def cargar_main(modo: str):
     import main
     main = importlib.reload(main) if "main" in sys.modules else main
     main.PROMOS_DEFAULT = PROMOS_FIJAS
+    # 22/12 (topes): cada test arranca con el contador de pedidos en cero; todos los
+    # pedidos de TestClient vienen de la misma "IP" y la suite hace más de 20.
+    import limites
+    limites.LIMITE_COMPARAR.reiniciar()
     return main
 
 

@@ -27,6 +27,7 @@ from fuentes import FuenteCompuesta, FuenteCoto, FuenteVTEX, Resultado
 from precios_vtex import _pedido, _pide_contenido, buscar_precios_online, precio_unitario
 import promos_sitio
 import medios_pago
+import limites
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger(__name__)
@@ -2559,10 +2560,22 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Comparador SEPA", version="1.0", lifespan=lifespan)
 
+# 22/12 (topes): la API solo acepta pedidos del navegador desde la app (y sus vistas
+# previas de Vercel) o desde la PC en desarrollo. No frena a un script que llame
+# directo; para eso están los límites de `limites.py`. CORS_ORIGENES (separadas por
+# coma) agrega orígenes sin tocar el código.
+CORS_ORIGENES = [
+    "https://superahorro.vercel.app",
+    "http://localhost:5173",
+    "http://localhost:4173",
+] + [o.strip() for o in os.environ.get("CORS_ORIGENES", "").split(",") if o.strip()]
+CORS_REGEX_PREVIEWS = r"https://(superahorro|sepa-frontend)-[a-z0-9-]+\.vercel\.app"
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],   # En producción: poner tu dominio Vercel
-    allow_methods=["*"],
+    allow_origins=CORS_ORIGENES,
+    allow_origin_regex=CORS_REGEX_PREVIEWS,
+    allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
 
@@ -2954,7 +2967,7 @@ def _agrupar_en_canonicos(descripciones: list[str], umbral: float = 0.70) -> lis
     return resultado
 
 
-@app.get("/api/buscar-productos")
+@app.get("/api/buscar-productos", dependencies=[Depends(limites.limite_sugerencias)])
 def buscar_productos(q: str = "", limite: int = 8):
     """
     Sugerencias para el alta y la edición de la canasta.
@@ -3225,7 +3238,7 @@ def _sugerencias_sepa(q: str, limite: int = 8) -> list[dict]:
 _fuente_online = None
 
 
-@app.get("/api/producto-por-ean")
+@app.get("/api/producto-por-ean", dependencies=[Depends(limites.limite_ean)])
 def producto_por_ean(ean: str = ""):
     """
     22/12 (escáner): nombre y marca del producto con ese código de barras, leídos de las
@@ -3267,7 +3280,8 @@ def _get_fuente_online():
     """Instancia perezosa: si nunca se usa el modo online, no se crea nada."""
     global _fuente_online
     if _fuente_online is None:
-        _fuente_online = FuenteCompuesta(FuenteVTEX(), FuenteCoto())
+        # 22/12 (topes): 10 minutos de caché por búsqueda (limites.FuenteConCache).
+        _fuente_online = limites.FuenteConCache(FuenteCompuesta(FuenteVTEX(), FuenteCoto()))
     return _fuente_online
 
 
@@ -3394,9 +3408,14 @@ async def _resolver_precios(req, dia: int, canasta: list) -> tuple[dict, dict]:
     return precios, meta
 
 
-@app.post("/api/comparar")
+@app.post("/api/comparar", dependencies=[Depends(limites.limite_comparar)])
 async def comparar(req: ComparacionRequest):
     t0 = time.perf_counter()
+
+    # 22/12 (topes): lista de hasta 50 productos y radio entre 0,5 y 20 km
+    # (el máximo de la barra de la app). Ver limites.py.
+    limites.validar_canasta(req.canasta)
+    req.radio_km = limites.acotar_radio(req.radio_km)
 
     dia = req.dia if req.dia is not None else _ahora().weekday()
 
