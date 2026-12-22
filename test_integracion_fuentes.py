@@ -223,7 +223,11 @@ def test_promo_del_sitio_le_gana_a_la_hardcodeada():
     # ✏️ 22/12: el usuario tiene que tener Galicia para que la promo del sitio le sirva.
     # Antes este test elegía solo Banco Nación y aun así esperaba el 10% de Galicia:
     # era el bug (ver test_promo_del_sitio_de_otro_banco_no_tapa_la_manual).
-    with patch.object(main, "_get_fuente_online", return_value=fuente):
+    # ✏️ 22/12 (3ra vuelta): un teaser sin día escrito es la promo de HOY y solo cuenta si
+    # el día pedido es hoy. Se fija hoy = miércoles 23/12 para que el día 2 sea hoy.
+    from datetime import datetime as _dt
+    with patch.object(main, "_get_fuente_online", return_value=fuente), \
+         patch.object(main, "_ahora", return_value=_dt(2026, 12, 23, 10, 0)):
         r = _pedir(main, dia=2, bancos_seleccionados=[
             {"banco_id": "Banco Nación", "medios": ["credito"]},
             {"banco_id": "Banco Galicia", "medios": ["credito"]}])

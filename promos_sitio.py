@@ -72,6 +72,20 @@ _RE_MULTI_UNIDAD = re.compile(
 
 _RE_PCT = re.compile(r"(?<!\d)(\d{1,3}(?:[.,]\d+)?)\s*%")
 _RE_CUOTAS = re.compile(r"(\d{1,2})\s*cuotas?\s*(sin\s*inter[eé]s|s/?i)?", re.IGNORECASE)
+# 22/12 (3ra vuelta): tope y días escritos en el teaser ("Tope $10.000", "Jueves").
+_RE_TOPE = re.compile(r"tope[^$\d]{0,30}\$?\s*(\d{1,3}(?:\.\d{3})+|\d+)", re.IGNORECASE)
+_DIAS = {"lunes": 0, "martes": 1, "miercoles": 2, "jueves": 3, "viernes": 4,
+         "sabado": 5, "domingo": 6}
+_RE_DIAS = re.compile(r"\b(lunes|martes|miercoles|jueves|viernes|sabado|domingo)s?\b")
+
+
+def _tope(texto: str) -> float:
+    m = _RE_TOPE.search(texto)
+    return float(m.group(1).replace(".", "")) if m else 0.0
+
+
+def _dias(bajo_sin_acentos: str) -> list[int]:
+    return sorted({_DIAS[m.group(1)] for m in _RE_DIAS.finditer(bajo_sin_acentos)})
 
 
 @dataclass
@@ -85,10 +99,24 @@ class PromoSitio:
     # "descuento" se aplica al total; "multi_unidad" y "cuotas" solo se informan.
     tipo: str = "descuento"
     productos: list[str] = field(default_factory=list)
+    tope_reintegro: float = 0.0                              # 0 = el teaser no dice tope
+    dias_semana: list[int] = field(default_factory=list)     # [] = el teaser no dice día
 
     @property
     def aplicable_al_total(self) -> bool:
         return self.tipo == "descuento" and bool(self.descuento_pct)
+
+    def vale_el_dia(self, dia: Optional[int], dia_hoy: Optional[int]) -> bool:
+        """
+        Si el teaser dice el día, vale ese día. Si no lo dice, es la promo que el sitio
+        muestra HOY: no se puede suponer que el jueves siga (22/12, 3ra vuelta).
+        Sin `dia` (o sin `dia_hoy`) no filtra, como antes.
+        """
+        if dia is None:
+            return True
+        if self.dias_semana:
+            return dia in self.dias_semana
+        return dia_hoy is None or dia == dia_hoy
 
 
 def parsear_teaser(texto: str, cadena: str) -> Optional[PromoSitio]:
@@ -121,7 +149,8 @@ def parsear_teaser(texto: str, cadena: str) -> Optional[PromoSitio]:
             log.warning("[promos_sitio] descuento fuera de rango en %r: %s%%", t, pct)
             return None
         return PromoSitio(nombre=t, cadena=cadena, descuento_pct=pct,
-                          banco=banco, tipo="descuento")
+                          banco=banco, tipo="descuento",
+                          tope_reintegro=_tope(bajo), dias_semana=_dias(bajo))
 
     if cuotas > 0:
         return PromoSitio(nombre=t, cadena=cadena, cuotas_sin_interes=cuotas,
@@ -230,7 +259,8 @@ def filtrar_para_usuario(promos_por_cadena: dict[str, list[PromoSitio]],
 
 
 def reintegro_para(cadena: str, promos: list[PromoSitio],
-                   detalle_cadena: list[dict]) -> tuple[Optional[str], float, int, Optional[str]]:
+                   detalle_cadena: list[dict], dia: Optional[int] = None,
+                   dia_hoy: Optional[int] = None) -> tuple[Optional[str], float, int, Optional[str]]:
     """
     Mejor promo del sitio para una cadena.
 
@@ -251,8 +281,12 @@ def reintegro_para(cadena: str, promos: list[PromoSitio],
     for p in promos:
         if not p.aplicable_al_total:
             continue
+        if not p.vale_el_dia(dia, dia_hoy):
+            continue
         base = sum(subtotales.get(prod, 0.0) for prod in p.productos)
         r = base * (p.descuento_pct / 100)
+        if p.tope_reintegro > 0:
+            r = min(r, p.tope_reintegro)     # 22/12 (3ra vuelta): antes no tenía tope
         if r > mejor_r:
             mejor_r, mejor_nombre, mejor_banco = r, p.nombre, p.banco
 
@@ -281,6 +315,8 @@ def a_json(promos_por_cadena: dict[str, list[PromoSitio]]) -> dict:
             "banco": p.banco,
             "tipo": p.tipo,
             "aplicable_al_total": p.aplicable_al_total,
+            "tope_reintegro": p.tope_reintegro,
+            "dias_semana": p.dias_semana,
             "productos": sorted(set(p.productos)),
         } for p in lista]
         for cadena, lista in promos_por_cadena.items()
