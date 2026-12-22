@@ -58,6 +58,7 @@ class Oferta:
     # como lo que cobra el click, con contenido = multiplicador.
     unidad_medida: Optional[str] = None     # "kg", "un", "g", "lt"…
     contenido: Optional[float] = None       # cuántas `unidad_medida` cubre `precio`
+    imagen: Optional[str] = None           # 22/12: foto del producto, solo para mostrar
     ts: str = field(default_factory=lambda: datetime.now().isoformat(timespec="seconds"))
 
     @property
@@ -168,6 +169,15 @@ def _bf(dic: dict, clave: str):
         if k in dic:
             return dic[k]
     return None
+
+
+def _primera_imagen(item: dict) -> Optional[str]:
+    """22/12: la URL de la primera foto del SKU (`items[0].images[0].imageUrl`), o None."""
+    try:
+        url = ((item.get("images") or [])[0] or {}).get("imageUrl")
+    except (IndexError, AttributeError, TypeError):
+        return None
+    return url if isinstance(url, str) and url.startswith("https://") else None
 
 
 def _nombres_teasers(teasers) -> list[str]:
@@ -336,6 +346,7 @@ class FuenteVTEX:
             origen="vtex",
             unidad_medida=(item.get("measurementUnit") or None),
             contenido=contenido,
+            imagen=_primera_imagen(item),
         )
 
     # ── API pública ───────────────────────────────────────────────
@@ -561,6 +572,7 @@ class FuenteCoto:
                 origen="coto",
                 unidad_medida="kg" if por_kilo else None,
                 contenido=1.0 if por_kilo else None,
+                imagen=cls._uno(attrs, "product.mediumImage.url") or None,
             ))
         return out
 

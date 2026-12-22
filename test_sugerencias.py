@@ -8,7 +8,11 @@
 3. Un texto corto no consulta nada; un error de la fuente devuelve lista vacía.
 4. La misma búsqueda no vuelve a consultar las tiendas (caché en memoria).
 5. Con FUENTE_PRECIOS=sepa no se consulta la fuente online.
+6. (segunda vuelta) Cada súper va por separado: lo que llega antes de SUGERENCIAS_ESPERA_S
+   sale ya, con `completo: false`; el súper lento completa el caché en segundo plano.
+7. Cada sugerencia trae la foto y el precio en cada súper, del más barato al más caro.
 """
+import time
 import sys
 from pathlib import Path
 from unittest.mock import patch
@@ -21,9 +25,9 @@ from fuentes import Oferta, Resultado
 from fastapi.testclient import TestClient
 
 
-def _of(cadena, producto, precio, marca="Marca", ean=None, disponible=True):
+def _of(cadena, producto, precio, marca="Marca", ean=None, disponible=True, imagen=None):
     return Oferta(cadena=cadena, producto=producto, precio=precio, precio_lista=None,
-                  origen="vtex", ean=ean, marca=marca, disponible=disponible)
+                  origen="vtex", ean=ean, marca=marca, disponible=disponible, imagen=imagen)
 
 
 class _Fuente:
@@ -40,7 +44,8 @@ class _Fuente:
 
 
 LECHES = [
-    _of("Día", "Leche Entera La Serenísima 1 L", 1500, "La Serenísima", "7790742000011"),
+    _of("Día", "Leche Entera La Serenísima 1 L", 1500, "La Serenísima", "7790742000011",
+        imagen="https://dia.example/leche.jpg"),
     _of("Vea", "Leche entera La Serenísima 1 l", 1450, "La Serenísima"),
     _of("Coto", "Leche Entera La Serenísima 1 L", 1490, "La Serenísima"),
     _of("Día", "Leche Descremada Día 1 L", 1100, "Día"),
@@ -49,8 +54,13 @@ LECHES = [
 ]
 
 
-def _pedir(q, fuente):
+def _limpiar():
     main._cache_sugerencias.clear()
+    main._sugerencias_en_curso.clear()
+
+
+def _pedir(q, fuente):
+    _limpiar()
     with patch.object(main, "_fuente_sugerencias", fuente), \
          patch.object(main, "_cache", {}):
         return TestClient(main.app).get("/api/buscar-productos", params={"q": q, "limite": 8})
@@ -66,6 +76,9 @@ def test_sin_sepa_sugiere_desde_online_agrupado():
     assert primera["cadenas"] == ["Coto", "Día", "Vea"]
     assert primera["precio_desde"] == 1450 and primera["cadena_mas_barata"] == "Vea"
     assert primera["marca"] == "La Serenísima"
+    assert primera["imagen"] == "https://dia.example/leche.jpg"
+    assert list(primera["precios"].items()) == [("Vea", 1450), ("Coto", 1490), ("Día", 1500)]
+    assert d["completo"] is True
     assert primera["ean"] == "7790742000011"
     nombres = [s["nombre"] for s in d["sugerencias"]]
     assert "Leche Entera Sin Stock 1 L" not in nombres, "lo que no hay en stock no se sugiere"
@@ -88,7 +101,7 @@ def test_texto_corto_no_consulta_y_un_error_da_vacio():
 
 def test_la_misma_busqueda_usa_el_cache():
     f = _Fuente(LECHES)
-    main._cache_sugerencias.clear()
+    _limpiar()
     with patch.object(main, "_fuente_sugerencias", f), patch.object(main, "_cache", {}):
         c = TestClient(main.app)
         a = c.get("/api/buscar-productos", params={"q": "Leche"}).json()
@@ -103,7 +116,7 @@ def test_un_fallo_de_red_no_queda_en_cache():
             self.llamadas += 1
             return Resultado(consultadas=["Día"], fallidas={"Día": "Timeout"})
     f = _Caida()
-    main._cache_sugerencias.clear()
+    _limpiar()
     with patch.object(main, "_fuente_sugerencias", f), patch.object(main, "_cache", {}):
         c = TestClient(main.app)
         c.get("/api/buscar-productos", params={"q": "leche"})
@@ -115,8 +128,60 @@ def test_modo_sepa_no_consulta_online():
     f = _Fuente(LECHES)
     with patch.object(main, "FUENTE_PRECIOS", "sepa"):
         d = _pedir("leche", f).json()
-    assert d == {"sugerencias": [], "fuente": "sepa"}
+    assert d == {"sugerencias": [], "fuente": "sepa", "completo": True}
     assert f.llamadas == 0
+
+
+def test_vtex_y_coto_traen_la_foto():
+    from fuentes import FuenteVTEX, FuenteCoto
+    prod = {"productName": "Leche Entera 1 L", "brand": "X", "items": [{
+        "ean": "7790000000001", "measurementUnit": "un", "unitMultiplier": 1,
+        "images": [{"imageUrl": "https://vea.example/arquivos/leche.jpg"}],
+        "sellers": [{"commertialOffer": {"Price": 1500, "IsAvailable": True,
+                                          "AvailableQuantity": 10}}]}]}
+    of = FuenteVTEX._a_oferta("Vea", prod)
+    assert of is not None and of.imagen == "https://vea.example/arquivos/leche.jpg", of
+    prod["items"][0]["images"] = []
+    assert FuenteVTEX._a_oferta("Vea", prod).imagen is None
+    attrs = {"product.description": ["Leche Entera 1 L"], "sku.activePrice": ["1500"],
+             "product.mediumImage.url": ["https://static.coto.example/medium/1.jpg"]}
+    ofs = FuenteCoto._parsear({"records": [{"records": [{"attributes": attrs}]}]})
+    assert ofs and ofs[0].imagen == "https://static.coto.example/medium/1.jpg", ofs
+
+
+class _Sub:
+    """Una fuente con varias cadenas, como FuenteVTEX; `lentas` tardan en contestar."""
+    def __init__(self, ofertas, lentas=(), demora=0.6):
+        self.ofertas, self.lentas, self.demora = ofertas, set(lentas), demora
+        self.nombre = "sub"
+    def cadenas_soportadas(self):
+        return sorted({o.cadena for o in self.ofertas})
+    def buscar(self, query, cadenas=None):
+        if cadenas and set(cadenas) & self.lentas:
+            time.sleep(self.demora)
+        return Resultado(consultadas=list(cadenas or []),
+                         ofertas=[o for o in self.ofertas if not cadenas or o.cadena in cadenas])
+
+
+class _Compuesta:
+    def __init__(self, *fuentes): self.fuentes = list(fuentes)
+
+
+def test_el_super_lento_no_frena_la_respuesta():
+    fuente = _Compuesta(_Sub(LECHES, lentas={"Coto"}))
+    _limpiar()
+    with patch.object(main, "_fuente_sugerencias", fuente), patch.object(main, "_cache", {}), \
+         patch.object(main, "SUGERENCIAS_ESPERA_S", 0.2):
+        c = TestClient(main.app)
+        t0 = time.monotonic()
+        d = c.get("/api/buscar-productos", params={"q": "leche entera"}).json()
+        assert time.monotonic() - t0 < 0.5, "esperó al súper lento"
+        assert d["completo"] is False
+        assert d["sugerencias"][0]["cadenas"] == ["Día", "Vea"], d["sugerencias"][0]
+        time.sleep(0.8)        # Coto termina en segundo plano y completa el caché
+        d2 = c.get("/api/buscar-productos", params={"q": "leche entera"}).json()
+    assert d2["completo"] is True
+    assert d2["sugerencias"][0]["cadenas"] == ["Coto", "Día", "Vea"], d2["sugerencias"][0]
 
 
 if __name__ == "__main__":

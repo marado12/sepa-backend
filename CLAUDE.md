@@ -121,6 +121,15 @@ nombre normalizado: `nombre`, `marca`, `ean`, `precio_desde`, `cadena_mas_barata
 red caída no se guarda. Con `FUENTE_PRECIOS=sepa` no se consulta la fuente online.
 Test: `test_sugerencias.py`, en la CI.
 
+**Segunda vuelta (22/12):** la lista tardaba varios segundos porque `FuenteCompuesta` esperaba
+al súper más lento y Coto iba después de VTEX. Ahora `_sugerencias_online` lanza una tarea por
+súper en un pool propio (16 hilos) y contesta con lo que llegó en `SUGERENCIAS_ESPERA_S`
+(1,8 s, variable de entorno). Si faltó alguno, `completo: false`; los que faltan terminan en
+segundo plano y `_cerrar_sugerencias` guarda el resultado entero en el caché. Dos pedidos del
+mismo texto mientras busca comparten las tareas (`_sugerencias_en_curso`). Cada sugerencia suma
+`imagen` (nuevo campo opcional de `Oferta`: `items[0].images[0].imageUrl` en VTEX,
+`product.mediumImage.url` en Coto) y `precios` (súper -> precio, del más barato al más caro).
+
 ## Variables de entorno
 
 | Variable | Default | Para qué |
