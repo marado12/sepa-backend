@@ -38,6 +38,7 @@ Sirve para retomar el proyecto sin tener que reconstruir las conversaciones.
 | 22 | back #17 · front #21 | Bancos nuevos: Hipotecario y Comafi (ven las promos de MODO), Tarjeta Cencosud y Brubank (sin promo confirmada en diciembre). ICBC, Credicoop, Personal Pay, Hipotecario y Brubank con el ícono oficial de su app; Comafi con el de su sitio; Tarjeta Cencosud con siglas. |
 | 23 | front #22 | Súper con su logo oficial: el ícono del sitio de cada cadena (las 7 lo publican), igual que los bancos. Si no carga, siglas. |
 | 24 | back (rama `claude/promos-archivo-enero`) | Promos manuales fuera del código: `data/promos.json`, que el backend lee al arrancar (`promos_archivo.py`). Mismo comportamiento que antes. Enero relevado el 22/12: solo la de Coto con MODO está confirmada; las otras de MODO quedan cargadas sin confirmar. |
+| 25 | front (rama `claude/metricas-uso`) | Métricas de uso con PostHog (ya estaba instalado y mandaba 3 eventos de comparación). Ahora todo en `src/metricas.js`: sin cookies, sin autocaptura ni grabación, sin identificar a nadie. Eventos nuevos: búsquedas (qué se escribe y si aparece algo), escaneos, lista guardada, bancos elegidos, compartir y pantallas abiertas. Se ven en eu.posthog.com. |
 
 ## 2. Decisiones (y por qué)
 
@@ -76,6 +77,11 @@ Sirve para retomar el proyecto sin tener que reconstruir las conversaciones.
 - Logos de bancos: primero insignias propias; **el 22/12 Santiago decidió usar las miniaturas oficiales** sabiendo el riesgo (son marcas de terceros; si la app se hace pública, revisar permisos). Se usa el ícono que cada banco publica en su sitio (tabla de dominios en `src/components/Insignias.jsx` del front). Los que no publican uno (ICBC, Credicoop, Personal Pay, Hipotecario, Brubank) usan el ícono oficial de su app, guardado en `public/logos/bancos/` a 96 px (22/12, 5ta vuelta). Si no carga, siglas.
 - Nada copiado de SuperFacil (se usó solo como referencia de funciones).
 - El número de promos debajo de cada día se sacó (no decía nada); después también el "hasta X%" (a Santiago no le gustaba). Lo reemplaza "Cualquier día".
+
+**Métricas de uso (22/12)**
+- Se usa PostHog (ya estaba en el front, plan gratis, servidores en la UE). Nada en el backend: Render free pierde la memoria y no tiene disco.
+- Anónimo: sin cuentas, sin `identify`, sin cookies; nunca se manda la ubicación ni la lista entera. Del buscador va el texto recortado (sin números largos).
+- Opcional, en PostHog: "Discard client IP data" para no guardar la IP (se pierde la ciudad).
 
 **Seguridad y operación**
 - `ADMIN_TOKEN` vive solo en Render. Nunca se escribe en el repo ni en el chat.
@@ -129,7 +135,7 @@ Solo análisis, sin cambios de código. Revisado sobre `main` (back 2fd21cf, fro
 - Lo que protege de verdad: promos curadas al día, marca y velocidad de mejora. Pasar los repos a privados es decisión de Santiago (no se tocó).
 
 **Críticas nuevas**
-- No hay métricas de uso: no se sabe si alguien la usa ni qué falla.
+- ~~No hay métricas de uso~~. *Corrección:* PostHog ya estaba en el front y medía las comparaciones; el 22/12 se sumaron búsquedas, escaneos y más (fila 25).
 - El precio online de cada cadena puede no ser el de la góndola de la sucursal cercana (inferido, sin verificar).
 - Depende de consultar los sitios de las cadenas: pueden cortarlo o sus condiciones pueden no permitirlo.
 - Usa ubicación: para publicarla hace falta una política de privacidad.
