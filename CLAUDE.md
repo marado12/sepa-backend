@@ -102,6 +102,14 @@ del óptimo, con su `total_final` con promo, y `ahorro_dividiendo` = ese total �
 `conviene_dividir` es True solo si dividir ahorra y el óptimo usa más de un súper. Es None si ningún
 súper tiene todo. Tests: `test_promos_usuario.py`, en la CI.
 
+## Tabla de promos manual (22/12)
+
+`PROMOS_DEFAULT` se rehízo con las promos de diciembre 2026 (fuentes en el comentario de la tabla).
+Cada promo trae `vigente_hasta` y `_promos_vigentes()` saca las vencidas en todos los lugares que
+leen la tabla: una tabla vieja deja de prometer descuentos en vez de inventarlos. `compra_minima`
+hace que `_analizar` no aplique la promo debajo de ese total. Hay que recargarla cada mes; los tests
+de integración usan una tabla fija (`PROMOS_FIJAS`) para no depender del mes.
+
 ## Variables de entorno
 
 | Variable | Default | Para qué |

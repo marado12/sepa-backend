@@ -21,14 +21,29 @@ JUNIN = {"lat": -34.58731, "lon": -60.93391, "radio_km": 5.0}
 CANASTA = [{"nombre": "aceite girasol", "cantidad": 1.5, "unidad": "l"}]
 
 
+# ✏️ 22/12: PROMOS_DEFAULT ahora se rehace cada mes y vence (`vigente_hasta`). Los tests de
+# precedencia no pueden depender de qué promos haya este mes ni de la fecha en que corren:
+# usan esta tabla fija, sin vencimiento, con la forma de siempre.
+PROMOS_FIJAS = [
+    {"nombre": "BNA 30% Miércoles Chango Más", "banco": "Banco Nación", "medio": "credito",
+     "descuento_pct": 30.0, "tope_reintegro": 12000.0,
+     "cadenas_aplica": ["Chango Más"], "dias_semana": [2]},
+    {"nombre": "BNA 20% Viernes-Sáb Día", "banco": "Banco Nación", "medio": "credito",
+     "descuento_pct": 20.0, "tope_reintegro": 20000.0,
+     "cadenas_aplica": ["Día"], "dias_semana": [4, 5]},
+]
+
+
 def cargar_main(modo: str):
-    """Recarga main.py con FUENTE_PRECIOS en el modo pedido."""
+    """Recarga main.py con FUENTE_PRECIOS en el modo pedido y la tabla de promos fija."""
     os.environ["FUENTE_PRECIOS"] = modo
     for m in ("main",):
         if m in sys.modules:
             del sys.modules[m]
     import main
-    return importlib.reload(main) if "main" in sys.modules else main
+    main = importlib.reload(main) if "main" in sys.modules else main
+    main.PROMOS_DEFAULT = PROMOS_FIJAS
+    return main
 
 
 def ofertas_falsas(cadenas):

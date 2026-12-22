@@ -109,6 +109,28 @@ def test_un_super_al_que_le_faltan_productos_no_compite():
     assert main._comparar_con_un_solo_super(opt, res) is None
 
 
+
+def test_una_promo_vencida_no_se_ofrece():
+    """22/12: la tabla manual vence sola. Pasada `vigente_hasta`, la promo desaparece."""
+    promos = [{"nombre": "vieja", "vigente_hasta": "2026-11-30"},
+              {"nombre": "de hoy", "vigente_hasta": "2026-12-22"},
+              {"nombre": "sin fecha"}]
+    nombres = [p["nombre"] for p in main._promos_vigentes(promos, hoy="2026-12-22")]
+    assert nombres == ["de hoy", "sin fecha"], nombres
+    assert all(p.get("vigente_hasta") for p in main.PROMOS_DEFAULT), \
+        "toda promo de la tabla manual tiene que tener fecha de vencimiento"
+
+
+def test_debajo_de_la_compra_minima_no_hay_reintegro():
+    canasta = [{"nombre": "A", "cantidad": 1, "unidad": "unidad"}]
+    promo = [{"nombre": "Día 20% (mín. 35000)", "banco": "X", "descuento_pct": 20,
+              "tope_reintegro": 20000, "compra_minima": 35000,
+              "cadenas_aplica": ["Día"], "dias_semana": []}]
+    chica = {("Día", "A"): {"precio_min": 30000.0, "precio_por_100u": None}}
+    grande = {("Día", "A"): {"precio_min": 40000.0, "precio_por_100u": None}}
+    assert main._analizar(canasta, chica, promo, 0, None)["Día"]["reintegro"] == 0.0
+    assert main._analizar(canasta, grande, promo, 0, None)["Día"]["reintegro"] == 8000.0
+
 if __name__ == "__main__":
     import logging
     logging.disable(logging.INFO)
