@@ -5,6 +5,7 @@ Deploy: Railway / Render / Fly.io
 
 import gc
 import io, os, re, math, time, zipfile, logging, json
+import secrets
 from datetime import datetime, timedelta
 from typing import Optional
 from contextlib import asynccontextmanager
@@ -14,7 +15,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pandas as pd
 import requests
-from fastapi import FastAPI, HTTPException, BackgroundTasks, Query
+from fastapi import FastAPI, HTTPException, BackgroundTasks, Query, Header, Depends
 from fastapi.responses import HTMLResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -2376,7 +2377,24 @@ def _bg_descargar(dia: int):
     finally:
         _descarga_en_progreso.discard(dia)
 
-@app.post("/refresh")
+# ── Rutas de administración (roadmap T.1) ─────────────────────────────────────
+# Las rutas que escriben, borran o disparan descargas pesadas piden el header
+# X-Admin-Token con el valor de la variable de entorno ADMIN_TOKEN.
+# Si ADMIN_TOKEN no está configurada, quedan cerradas para todos (503):
+# preferimos que no ande a que quede abierta.
+def requiere_admin(x_admin_token: str | None = Header(default=None)):
+    esperado = os.environ.get("ADMIN_TOKEN", "")
+    if not esperado:
+        raise HTTPException(503, "Ruta de administración deshabilitada: falta ADMIN_TOKEN en el servidor")
+    if not x_admin_token or not secrets.compare_digest(
+        x_admin_token.encode("utf-8"), esperado.encode("utf-8")
+    ):
+        raise HTTPException(401, "Falta o es incorrecta la clave de administrador (header X-Admin-Token)")
+
+
+SOLO_ADMIN = [Depends(requiere_admin)]
+
+@app.post("/refresh", dependencies=SOLO_ADMIN)
 async def refresh_sepa(background_tasks: BackgroundTasks):
     dia_hoy = datetime.now().weekday()
 
@@ -2532,7 +2550,7 @@ class PrecioManualItem(BaseModel):
     nota: str = ""
 
 
-@app.post("/api/precios-manuales")
+@app.post("/api/precios-manuales", dependencies=SOLO_ADMIN)
 def upsert_precio_manual(item: PrecioManualItem):
     """
     Agrega o actualiza un precio manual para una cadena/producto.
@@ -2554,7 +2572,7 @@ def upsert_precio_manual(item: PrecioManualItem):
     return {"ok": True, "guardado": {item.cadena: {item.producto: data[item.cadena][item.producto]}}}
 
 
-@app.delete("/api/precios-manuales")
+@app.delete("/api/precios-manuales", dependencies=SOLO_ADMIN)
 def delete_precio_manual(cadena: str, producto: str):
     """Elimina un precio manual especifico."""
     data = _leer_precios_manuales()
@@ -3077,7 +3095,7 @@ async def comparar(req: ComparacionRequest):
     }
 
 
-@app.post("/api/precargar/{dia}")
+@app.post("/api/precargar/{dia}", dependencies=SOLO_ADMIN)
 async def precargar(dia: int, background_tasks: BackgroundTasks):
     """Endpoint para precargar un día específico."""
 
@@ -3238,7 +3256,7 @@ def diagnostico_cencosud():
         raise HTTPException(500, f"Error interno: {str(e)}")
 
 
-@app.get("/api/diagnostico-zip")
+@app.get("/api/diagnostico-zip", dependencies=SOLO_ADMIN)
 def diagnostico_zip(dia: int = 1, n_inner: int = 3):
     """
     Endpoint de diagnóstico temporal. Descarga el ZIP SEPA de `dia`,
