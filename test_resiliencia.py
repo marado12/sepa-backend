@@ -3,7 +3,7 @@ Tests de los ítems 0.2 y 0.3 del roadmap.
 Corre sin red: _descargar_y_procesar se mockea para simular el portal caído.
 """
 import os, sys, shutil, tempfile
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 CACHE = tempfile.mkdtemp(prefix="sepa_test_")
 os.environ["CACHE_DIR"] = CACHE
@@ -43,10 +43,13 @@ def reset():
     main._cache.clear(); main._degradado.clear(); main._estado_descarga.clear()
     main._descarga_en_progreso.clear()
 
-HOY   = datetime.now().strftime("%Y-%m-%d")
-AYER  = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
-VIEJO = (datetime.now() - timedelta(days=20)).strftime("%Y-%m-%d")
-DIA_HOY = datetime.now().weekday()
+# 23/12: la misma hora que usa main (argentina, UTC-3). Con la hora del runner (UTC)
+# el test cambiaba de día a las 21 de Argentina y fallaba de 21 a 24.
+AHORA = main._ahora()
+HOY   = AHORA.strftime("%Y-%m-%d")
+AYER  = (AHORA - timedelta(days=1)).strftime("%Y-%m-%d")
+VIEJO = (AHORA - timedelta(days=20)).strftime("%Y-%m-%d")
+DIA_HOY = AHORA.weekday()
 OTRO_DIA = (DIA_HOY + 1) % 7
 
 # ── 0. main corre contra CACHE, también los precios manuales ─────────────────
