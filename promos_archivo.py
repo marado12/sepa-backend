@@ -25,7 +25,7 @@ import json
 import os
 import re
 import sys
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 
 RUTA_DEFAULT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "promos.json")
 
@@ -209,7 +209,9 @@ if __name__ == "__main__":
     except PromosInvalidas as e:
         print("El archivo de promos tiene errores:\n" + str(e))
         sys.exit(1)
-    hoy = date.today().isoformat()
+    # 23/12: hora argentina, como main._hoy(). Con date.today() (UTC en Render y en la CI)
+    # el chequeo daba por vencidas las promos desde las 21 del último día.
+    hoy = datetime.now(timezone(timedelta(hours=-3))).strftime("%Y-%m-%d")
     vigentes = [p for p in activas if p["vigente_hasta"] >= hoy]
     print(f"OK: {len(todas)} promos en el archivo, {len(activas)} confirmadas, "
           f"{len(vigentes)} sin vencer al {hoy}.")
