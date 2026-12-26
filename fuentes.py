@@ -23,9 +23,45 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Optional, Protocol
 
+import threading
+from http.cookiejar import DefaultCookiePolicy
+
 import requests
+from requests.adapters import HTTPAdapter
 
 log = logging.getLogger(__name__)
+
+
+# 26/12: conexiones reutilizadas. Antes cada consulta a un súper abría una conexión nueva
+# (TCP + TLS) con `requests.get`; desde Render hasta los servidores de las cadenas eso son
+# varios viajes de ida y vuelta y CPU que el plan free casi no tiene. Con una sesión
+# compartida, la segunda búsqueda al mismo súper (la siguiente letra que se tipea) reusa
+# la conexión abierta. Las cookies no se guardan: VTEX manda cookies de segmento y no
+# queremos que una consulta cambie los precios de la siguiente.
+_GET_ORIGINAL = requests.get
+_sesion_http = None
+_lock_sesion = threading.Lock()
+
+
+def _sesion() -> requests.Session:
+    global _sesion_http
+    if _sesion_http is None:
+        with _lock_sesion:
+            if _sesion_http is None:
+                s = requests.Session()
+                s.cookies.set_policy(DefaultCookiePolicy(allowed_domains=[]))
+                adaptador = HTTPAdapter(pool_connections=20, pool_maxsize=16, max_retries=0)
+                s.mount("https://", adaptador)
+                s.mount("http://", adaptador)
+                _sesion_http = s
+    return _sesion_http
+
+
+def _get(url, **kwargs):
+    """`requests.get` con la sesión compartida. Si un test reemplazó `requests.get`, se usa el reemplazo."""
+    if requests.get is not _GET_ORIGINAL:
+        return requests.get(url, **kwargs)
+    return _sesion().get(url, **kwargs)
 
 
 # ─────────────────────────────────────────────────────────────────
@@ -259,7 +295,7 @@ class FuenteVTEX:
         ultimo = None
         for intento in range(1, self.max_reintentos + 1):
             try:
-                r = requests.get(
+                r = _get(
                     url,
                     headers={"User-Agent": UA, "Accept": "application/json"},
                     timeout=self.timeout,
@@ -434,7 +470,7 @@ class FuenteCoto:
             return res
         try:
             t0 = time.monotonic()
-            r = requests.get(
+            r = _get(
                 self.BASE,
                 params={"Ntt": query, "format": "json"},
                 headers={"User-Agent": UA, "Accept": "application/json"},

@@ -375,6 +375,32 @@ def test_la_ventana_de_paginacion_respeta_el_techo_de_vtex():
     assert fuentes.VTEX_PAGINA <= fuentes.VTEX_VENTANA_MAX
 
 
+def test_la_sesion_reusa_conexiones_y_no_guarda_cookies():
+    """26/12: las consultas a los súper van por una sesión compartida (keep-alive), sin cookies."""
+    import urllib.request
+    from http.cookiejar import Cookie
+    s1, s2 = fuentes._sesion(), fuentes._sesion()
+    assert s1 is s2
+    c = Cookie(0, "vtex_segment", "abc", None, False, "www.vea.com.ar", False, False,
+               "/", True, False, None, False, None, None, {})
+    assert not s1.cookies._policy.set_ok(c, urllib.request.Request("https://www.vea.com.ar/"))
+
+
+def test_get_usa_la_sesion_salvo_que_un_test_reemplace_requests_get():
+    llamadas = []
+
+    class _SesionFalsa:
+        def get(self, url, **kw):
+            llamadas.append(url)
+            return "ok"
+
+    with patch("fuentes._sesion", return_value=_SesionFalsa()):
+        assert fuentes._get("https://x/1", timeout=(1, 1)) == "ok"
+    assert llamadas == ["https://x/1"]
+    with patch("fuentes.requests.get", return_value="parcheado"):
+        assert fuentes._get("https://x/2") == "parcheado"
+
+
 if __name__ == "__main__":
     fallos = 0
     for nombre, fn in sorted(globals().items()):
